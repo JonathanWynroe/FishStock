@@ -1,0 +1,86 @@
+﻿.chessboard-container {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    grid-template-rows: repeat(8, 1fr);
+    width: 700px;
+    height: 700px;
+    margin: 20px auto;
+    gap: 0;
+}
+
+.square {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    aspect-ratio: 1;
+}
+
+    .square.light {
+        background-color: #f0d9b5;
+    }
+
+    .square.dark {
+        background-color: #b58863;
+    }
+
+    .square.highlight {
+        background-color: #f6eb72;
+    }
+
+.piece {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: grab;
+    position: absolute;
+}
+
+    .piece.highlight {
+        background-color: #c8bf61;
+    }
+
+.promo-overlay {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0,0,0,0.5);
+    z-index: 9999;
+}
+
+.promo-box {
+    background: #fff;
+    border-radius: 8px;
+    padding: 12px;
+    display: flex;
+    gap: 8px;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.35);
+}
+
+.promo-choice {
+    width: 68px;
+    height: 68px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    border-radius: 6px;
+    background: #f2f2f2;
+}
+
+    .promo-choice img {
+        max-width: 56px;
+        max-height: 56px;
+        display: block;
+    }
+
+body {
+    margin-right: auto;
+    background-color: dimgrey;
+}
