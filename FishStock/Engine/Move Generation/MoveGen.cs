@@ -246,9 +246,21 @@ namespace FishStock.Models
             if ((king & aFile) == 0UL) result |= king >> 1;
             return result;
         }
-        UInt64 CreatePawnLegalMoves(int square)
+        UInt64 CreatePawnLegalMoves_White(int square)
         {
-
+            UInt64 result = 0UL;
+            UInt64 pawn = 1UL << square;
+            result |= pawn << 8;
+            result |= pawn << 16;
+            return result;
+        }
+        UInt64 CreatePawnLegalMoves_Black(int square)
+        {
+            UInt64 result = 0UL;
+            UInt64 pawn = 1UL << square;
+            result |= pawn >> 8;
+            result |= pawn >> 16;
+            return result;
         }
 
         /*
