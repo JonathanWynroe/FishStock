@@ -32,6 +32,9 @@ namespace FishStock.Models
         private MagicEntry[] _bishopEntries;
         private UInt64[] _knightEntries;
         private UInt64[] _kingEntries;
+        private UInt64[] _whitePawnEntries;
+        private UInt64[] _blackPawnEntries;
+        private MagicEntry[] _queenEntries;
         private const UInt64 aFile = 0x0101010101010101;
         private const UInt64 bFile = 0x0202020202020202;
         private const UInt64 gFile = 0x4040404040404040;
@@ -46,6 +49,8 @@ namespace FishStock.Models
             _bishopEntries = BuildBishopEntries();
             _knightEntries = BuildKnightEntries();
             _kingEntries = BuildKingEntries();
+            _whitePawnEntries = BuildWhitePawnEntries();
+            _blackPawnEntries = BuildBlackPawnEntries();
         }
         int PerfectHash(MagicEntry piece, UInt64 occupiedSquaresBitboard)
         {
@@ -103,6 +108,12 @@ namespace FishStock.Models
             }
             return entries;
         }
+        
+        UInt64 BuildQueenEntries(int square, UInt64 occupied)
+        {
+            return GetRookMoves(square, occupied) | GetBishopMoves(square, occupied);
+        }
+        
         UInt64[] BuildKnightEntries()
         {
             UInt64[] entries = new UInt64[64];
@@ -121,6 +132,25 @@ namespace FishStock.Models
             }
             return entries;
         }
+        UInt64[] BuildWhitePawnEntries()
+        {
+            UInt64[] entries = new UInt64[64];
+            for (int square = 0; square < 64; square++)
+            {
+                entries[square] = CreatePawnLegalMoves_White(square);
+            }
+            return entries;
+        }
+        UInt64[] BuildBlackPawnEntries()
+        {
+            UInt64[] entries = new UInt64[64];
+            for (int square = 0; square < 64; square++)
+            {
+                entries[square] = CreatePawnLegalMoves_Black(square);
+            }
+            return entries;
+        }
+
         UInt64 RookMask(int square)
         {
             UInt64 result = 0UL;
@@ -249,43 +279,24 @@ namespace FishStock.Models
         UInt64 CreatePawnLegalMoves_White(int square)
         {
             UInt64 result = 0UL;
+            int rank = square / 8;
             UInt64 pawn = 1UL << square;
             result |= pawn << 8;
-            result |= pawn << 16;
+            if ((pawn & hFile) == 0UL) result |= pawn << 9;
+            if ((pawn & aFile) == 0UL) result |= pawn << 7;
+            if (rank == 1) result |= pawn << 16;
             return result;
         }
         UInt64 CreatePawnLegalMoves_Black(int square)
         {
             UInt64 result = 0UL;
+            int rank = square / 8;
             UInt64 pawn = 1UL << square;
             result |= pawn >> 8;
-            result |= pawn >> 16;
+            if ((pawn & hFile) == 0UL) result |= pawn >> 9;
+            if ((pawn & aFile) == 0UL) result |= pawn >> 7;
+            if (rank == 6) result |= pawn >> 16;
             return result;
         }
-
-        /*
-        void BitboardVisual(UInt64 bitboard)
-        {
-            bool[,] board = new bool[8, 8];
-            for (int rank = 0; rank < 8; rank++)
-            {
-                for (int file = 0; file < 8; file++)
-                {
-                    int bitIndex = rank * 8 + file;
-                    board[rank, file] = (bitboard & (1UL << bitIndex)) != 0;
-                }
-            }
-            for (int rank = 7; rank >= 0; rank--)
-            {
-                Console.Write($"{rank + 1} ");
-                for (int file = 0; file < 8; file++)
-                {
-                    Console.Write(board[rank, file] ? "X " : ". ");
-                }
-                Console.WriteLine();
-            }
-            Console.WriteLine("  a b c d e f g h");
-        }
-        */
     }
 }
