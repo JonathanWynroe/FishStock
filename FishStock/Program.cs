@@ -1,3 +1,4 @@
+using FishStock.Engine.Move_Generation;
 using FishStock.Models;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -9,8 +10,7 @@ builder.Services.AddSingleton<MoveGen>();
 
 var app = builder.Build();
 
-var moveGen = app.Services.GetRequiredService<MoveGen>();
-moveGen.IntialiseMoves();
+InitialiseMoves.Initialise();
 
 if (!app.Environment.IsDevelopment())
 {
