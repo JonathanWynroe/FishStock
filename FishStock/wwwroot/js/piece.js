@@ -3,8 +3,6 @@
         this.element = element;
         this.type = element.dataset.typeofpiece;
         this.colour = element.dataset.color;
-        this.originalRow = row;
-        this.originalCol = col;
         this.currentRow = row;
         this.currentCol = col;
     }

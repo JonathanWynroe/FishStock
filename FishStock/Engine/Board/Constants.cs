@@ -1,6 +1,6 @@
 ﻿namespace FishStock.Engine.Board
 {
-    public class Constants
+    public static class Constants
     {
         public const UInt64 aFile = 0x0101010101010101;
         public const UInt64 bFile = 0x0202020202020202;

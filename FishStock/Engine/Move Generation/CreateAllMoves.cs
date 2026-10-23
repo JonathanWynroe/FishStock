@@ -1,6 +1,4 @@
-﻿using static System.Net.WebRequestMethods;
-
-namespace FishStock.Engine.Move_Generation
+﻿namespace FishStock.Engine.Move_Generation
 {
     public class CreateAllMoves
     {
@@ -57,7 +55,7 @@ namespace FishStock.Engine.Move_Generation
             }
             return result;
         }
-        public static UInt64 Knight(int square, UInt64 block)
+        public static UInt64 Knight(int square)
         {
             UInt64 result = 0UL;
             UInt64 knight = 1UL << square;
@@ -71,7 +69,7 @@ namespace FishStock.Engine.Move_Generation
             if ((knight & (Board.Constants.gFile | Board.Constants.hFile)) == 0UL) result |= knight >> 6;
             return result;
         }
-        public static UInt64 King(int square, UInt64 block)
+        public static UInt64 King(int square)
         {
             UInt64 result = 0UL;
             UInt64 king = 1UL << square;

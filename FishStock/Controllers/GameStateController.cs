@@ -13,8 +13,6 @@ namespace FishStock.wwwroot.Controllers
         public record PieceDTO(
             string Type,
             string Colour,
-            int OriginalRow,
-            int OriginalCol,
             int CurrentRow,
             int CurrentCol,
             bool IsFirstMove,
