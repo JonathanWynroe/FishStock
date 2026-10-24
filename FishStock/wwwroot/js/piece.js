@@ -25,7 +25,7 @@
 
         while (r !== destRow || c !== destCol) {
             if (r < 0 || r > 7 || c < 0 || c > 7) return false;
-            if (boardModel[r] && boardModel[r][c]) {
+            if (boardModel[r][c]) {
                 return false;
             }
             r += stepR;
@@ -37,7 +37,6 @@
     bishopMove(destRow, destCol, boardModel) {
         const dRow = Math.abs(destRow - this.currentRow);
         const dCol = Math.abs(destCol - this.currentCol);
-        if (dRow === 0 && dCol === 0) return false; 
         if (dRow !== dCol) return false; 
         return this.isPathClear(destRow, destCol, boardModel);
     }
@@ -45,14 +44,14 @@
     knightMove(destRow, destCol) {
         const dRow = Math.abs(destRow - this.currentRow);
         const dCol = Math.abs(destCol - this.currentCol);
-        if (dRow === 2 && dCol === 1 || dRow === 1 && dCol === 2) return true;
+        return (dRow === 2 && dCol === 1 || dRow === 1 && dCol === 2);
         return false;
     }
 
     queenMove(destRow, destCol, boardModel) {
         const dRow = Math.abs(destRow - this.currentRow);
         const dCol = Math.abs(destCol - this.currentCol);
-        if (dRow === 0 && dCol === 0) return false;
+        if (!(dRow === dCol || dRow === 0 || dCol === 0)) return false;
         return this.isPathClear(destRow, destCol, boardModel);
     }
 }

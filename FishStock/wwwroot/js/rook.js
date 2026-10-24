@@ -4,13 +4,10 @@
 
         this.isFirstMove = true;
     }
-    rookMove(destRow, destCol, boardModel, isCastle = false) {
+    rookMove(destRow, destCol, boardModel) {
         const dRow = Math.abs(destRow - this.currentRow);
         const dCol = Math.abs(destCol - this.currentCol);
         if (!(dRow === 0 || dCol === 0)) return false;
-        if (isCastle) {
-            return true;
-        }
         return this.isPathClear(destRow, destCol, boardModel);
     }
 }

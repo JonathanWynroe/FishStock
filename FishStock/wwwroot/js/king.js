@@ -5,8 +5,7 @@
     }
 
     kingMove(destRow, destCol) {
-        return Math.abs(destRow - this.currentRow) <= 1 &&
-            Math.abs(destCol - this.currentCol) <= 1;
+        return Math.abs(destRow - this.currentRow) <= 1 && Math.abs(destCol - this.currentCol) <= 1;
     }
 
     canCastle(destRow, destCol, boardModel) {
@@ -14,11 +13,10 @@
         if (!this.isFirstMove || destRow !== homeRow) return false;
 
         const rookCol = destCol === 6 ? 7 : destCol === 2 ? 0 : -1;
-        if (rookCol < 0) return false;
+        if (rookCol === -1) return false;
 
         const rook = boardModel[homeRow][rookCol];
-        return rook?.type === 'rook' &&
-            rook.isFirstMove &&
-            this.isPathClear(homeRow, rookCol, boardModel);
+        return rook?.type === 'rook' && rook.colour === this.colour &&
+            rook.isFirstMove && this.isPathClear(homeRow, rookCol, boardModel);
     }
 }
