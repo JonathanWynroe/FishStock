@@ -212,7 +212,7 @@ async function updateEngine() {
         const response = await fetch('/api/gamestate', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(pieces)
+            body: JSON.stringify({ sideToMove: whitesMove ? 'white' : 'black', pieces: pieces })
         });
         const data = await response.json();
         console.log('Engine response', data);

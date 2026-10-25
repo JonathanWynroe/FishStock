@@ -45,7 +45,6 @@
         const dRow = Math.abs(destRow - this.currentRow);
         const dCol = Math.abs(destCol - this.currentCol);
         return (dRow === 2 && dCol === 1 || dRow === 1 && dCol === 2);
-        return false;
     }
 
     queenMove(destRow, destCol, boardModel) {
