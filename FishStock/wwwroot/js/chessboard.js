@@ -1,8 +1,10 @@
 ﻿let currentPiece = null;
 let whitesMove = true;
 let enPassantPawn = null; // the pawn that just double-stepped, if any
-let inCheck = false;
+let whiteInCheck = false;
+let blackInCheck = false;
 let doubleCheck = false;
+let kingsTouching = false;
 const pieceInstances = new Map(); // DOM element -> instance
 const boardModel = Array.from({ length: 8 }, () => Array(8).fill(null));
 
@@ -45,7 +47,7 @@ document.querySelectorAll('.square').forEach(square => {
     square.addEventListener('drop', drop);
 });
 
-function drop(e) {
+async function drop(e) {
     e.preventDefault();
     if (!currentPiece) return;
 
@@ -60,8 +62,16 @@ function drop(e) {
     const fromCol = movingInstance.currentCol;
     const targetInstance = boardModel[finalRow][finalCol];
 
-    if (!moveValidation(movingInstance, targetInstance, finalRow, finalCol)) return;
+    if (!defaultMoveValidation(movingInstance, targetInstance, finalRow, finalCol)) return;
+    if (!doubleCheckMoveValidation(movingInstance)) return false;
+    // Castling: can't castle out of check, or across an attacked square
+    if (movingInstance.type === 'king' && Math.abs(finalCol - fromCol) === 2) {
+        if (movingInstance.colour === 'white' ? whiteInCheck : blackInCheck) return;
+        const passCol = (fromCol + finalCol) / 2;
+        if (!(await inCheckMoveValidation(movingInstance, null, finalRow, passCol))) return;
+    }
 
+    if (!(await inCheckMoveValidation(movingInstance, targetInstance, finalRow, finalCol))) return;
     // A pawn moving diagonally onto an empty square is en passant:
     // the captured pawn sits beside it, on the pawn's starting row.
     let captured = targetInstance;
@@ -85,27 +95,23 @@ function drop(e) {
     const doubleStepped = movingInstance.type === 'pawn' && Math.abs(finalRow - fromRow) === 2;
     endTurn(doubleStepped ? movingInstance : null);
 }
-
 function endTurn(doubleSteppedPawn = null) {
     enPassantPawn = doubleSteppedPawn;
     currentPiece = null;
     whitesMove = !whitesMove;
     updateEngine();
 }
-
 function canPromote(movingInstance, finalRow) {
     return movingInstance.type === 'pawn' &&
         ((movingInstance.colour === 'white' && finalRow === 7) ||
             (movingInstance.colour === 'black' && finalRow === 0));
 }
-
 function capturePiece(targetInstance) {
     if (!targetInstance) return;
     boardModel[targetInstance.currentRow][targetInstance.currentCol] = null;
     pieceInstances.delete(targetInstance.element);
     targetInstance.element.remove();
 }
-
 function updatePosition(movingInstance, finalRow, finalCol, targetSquare) {
     boardModel[movingInstance.currentRow][movingInstance.currentCol] = null;
     movingInstance.setPosition(finalRow, finalCol);
@@ -113,7 +119,6 @@ function updatePosition(movingInstance, finalRow, finalCol, targetSquare) {
     targetSquare.appendChild(movingInstance.element);
     movingInstance.isFirstMove = false;
 }
-
 function castle(row, kingCol) {
     const shortCastle = kingCol === 6;
     const rook = boardModel[row][shortCastle ? 7 : 0];
@@ -121,21 +126,9 @@ function castle(row, kingCol) {
     const square = document.querySelector(`.square[data-row="${row}"][data-col="${rookCol}"]`);
     updatePosition(rook, row, rookCol, square);
 }
-
-function highlightMove(fromRow, fromCol, toRow, toCol) {
-    clearHighlights();
-    for (const [r, c] of [[fromRow, fromCol], [toRow, toCol]]) {
-        document.querySelector(`.square[data-row="${r}"][data-col="${c}"]`).classList.add('highlight');
-    }
-}
-
-function clearHighlights() {
-    document.querySelectorAll('.square.highlight').forEach(sq => sq.classList.remove('highlight'));
-}
-
-function moveValidation(selectedPiece, targetPiece, finalRow, finalCol) {
+function defaultMoveValidation(selectedPiece, targetPiece, finalRow, finalCol) {
     if (targetPiece && targetPiece.colour === selectedPiece.colour) return false;
-    if (doubleCheck && selectedPiece.type !== 'king') return false;
+    if (targetPiece && targetPiece.type === 'king') return false;
     switch (selectedPiece.type) {
         case 'bishop': return selectedPiece.bishopMove(finalRow, finalCol, boardModel);
         case 'pawn': return selectedPiece.pawnMove(finalRow, finalCol, boardModel) ||
@@ -148,7 +141,65 @@ function moveValidation(selectedPiece, targetPiece, finalRow, finalCol) {
         default: return false;
     }
 }
+async function inCheckMoveValidation(movingInstance, targetInstance, finalRow, finalCol) {
+    // Save current state
+    const originalRow = movingInstance.currentRow;
+    const originalCol = movingInstance.currentCol;
+    const oldDoubleCheck = doubleCheck;
+    const oldWhiteInCheck = whiteInCheck;
+    const oldBlackInCheck = blackInCheck;
 
+    // En passant,the pawn that gets captured is beside us, not on the target square
+    let captured = targetInstance;
+    let capturedRow = finalRow;
+    if (movingInstance.type === 'pawn' && !targetInstance && finalCol !== originalCol) {
+        captured = boardModel[originalRow][finalCol];
+        capturedRow = originalRow;
+    }
+
+    // Set up the temporary board
+    boardModel[originalRow][originalCol] = null;
+    if (captured) {
+        boardModel[capturedRow][finalCol] = null;
+        pieceInstances.delete(captured.element);
+    }
+    boardModel[finalRow][finalCol] = movingInstance;
+    movingInstance.setPosition(finalRow, finalCol);
+
+    await updateEngine();
+
+    // Check if anything illegal happened
+    const myKingInCheck = movingInstance.colour === 'white' ? whiteInCheck : blackInCheck;
+    const illegal = myKingInCheck || kingsTouching;
+
+    // Revert everything after the checls
+    doubleCheck = oldDoubleCheck;
+    whiteInCheck = oldWhiteInCheck;
+    blackInCheck = oldBlackInCheck;
+    boardModel[finalRow][finalCol] = null;
+    boardModel[originalRow][originalCol] = movingInstance;
+    if (captured) {
+        boardModel[capturedRow][finalCol] = captured;
+        pieceInstances.set(captured.element, captured);
+    }
+    movingInstance.setPosition(originalRow, originalCol);
+
+    return !illegal;
+}
+
+function doubleCheckMoveValidation(selectedPiece) {
+    if (doubleCheck && selectedPiece.type !== 'king') return false;
+    return true;
+}
+function highlightMove(fromRow, fromCol, toRow, toCol) {
+    clearHighlights();
+    for (const [r, c] of [[fromRow, fromCol], [toRow, toCol]]) {
+        document.querySelector(`.square[data-row="${r}"][data-col="${c}"]`).classList.add('highlight');
+    }
+}
+function clearHighlights() {
+    document.querySelectorAll('.square.highlight').forEach(sq => sq.classList.remove('highlight'));
+}
 function showPromotion(movingInstance) {
     const overlay = document.createElement('div');
     overlay.className = 'promo-overlay';
@@ -177,7 +228,6 @@ function showPromotion(movingInstance) {
     overlay.appendChild(box);
     document.body.appendChild(overlay);
 }
-
 function applyPromotion(movingInstance, choice) {
     const element = movingInstance.element;
     const colourSuffix = movingInstance.colour === 'white' ? 'w' : 'b';
@@ -198,7 +248,6 @@ function applyPromotion(movingInstance, choice) {
 
     endTurn();
 }
-
 async function updateEngine() {
     const pieces = [];
     for (const instance of pieceInstances.values()) {
@@ -218,8 +267,10 @@ async function updateEngine() {
             body: JSON.stringify({ sideToMove: whitesMove ? 'white' : 'black', pieces: pieces })
         });
         const data = await response.json();
-        inCheck = data.inCheck;
+        whiteInCheck = data.whiteInCheck;
+        blackInCheck = data.blackInCheck;
         doubleCheck = data.doubleCheck;
+        kingsTouching = data.areKingsTouching;
         console.log('Engine response', data);
     } catch (err) {
         console.error('Engine send failed', err);

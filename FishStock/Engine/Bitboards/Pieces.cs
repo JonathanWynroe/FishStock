@@ -15,9 +15,9 @@ namespace FishStock.Engine.Bitboards
         public UInt64 BlackQueens { get; private set; }
         public UInt64 BlackPawns { get; private set; }
         public UInt64 BlackKing { get; private set; }
-        public UInt64 WhitePieces => WhiteRooks | WhiteQueens | WhitePawns | WhiteKnights | WhiteKing | WhiteBishops;
-        public UInt64 BlackPieces => BlackRooks | BlackQueens | BlackPawns | BlackKnights | BlackKing | BlackBishops;
-        public UInt64 AllPieces => WhitePieces | BlackPieces;
+        public UInt64 White => WhiteRooks | WhiteQueens | WhitePawns | WhiteKnights | WhiteKing | WhiteBishops;
+        public UInt64 Black => BlackRooks | BlackQueens | BlackPawns | BlackKnights | BlackKing | BlackBishops;
+        public UInt64 All => White | Black;
         public Board.Constants.Colours SideToMove { get; private set; }
         public void AddPiece(string colour, string type, int row, int col)
         {
