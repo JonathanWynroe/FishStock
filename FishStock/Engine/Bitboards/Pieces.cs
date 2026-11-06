@@ -1,4 +1,6 @@
-﻿
+﻿using FishStock.Engine.Move_Generation;
+using System.Numerics;
+
 namespace FishStock.Engine.Bitboards
 {
     public class Pieces
@@ -19,7 +21,7 @@ namespace FishStock.Engine.Bitboards
         public UInt64 Black => BlackRooks | BlackQueens | BlackPawns | BlackKnights | BlackKing | BlackBishops;
         public UInt64 All => White | Black;
         public Board.Constants.Colours SideToMove { get; private set; }
-        public void AddPiece(string colour, string type, int row, int col)
+        public void Add(string colour, string type, int row, int col)
         {
             UInt64 bit = 1UL << (row * 8 + col);
             switch (colour, type)
@@ -38,6 +40,34 @@ namespace FishStock.Engine.Bitboards
                 case ("black", "king"): BlackKing |= bit; break;
                 default: throw new ArgumentException($"Unknown piece {colour} {type}");
             }
+        }
+        public UInt64[] Pinned(string sideToMove, int kingSquare)
+        {
+            UInt64[] pinnedPieces = new UInt64[64];
+            UInt64 potentialPinners = 0UL;
+            //Find potential pinners utilising reverse lookups
+            if (sideToMove == "white")
+            {
+                potentialPinners = (InitialiseMoves.Rook(kingSquare, 0UL) & (BlackRooks | BlackQueens)) |
+                                    InitialiseMoves.Bishop(kingSquare, 0UL) & (BlackBishops | BlackQueens);
+            }
+            else
+            {
+                potentialPinners = (InitialiseMoves.Rook(kingSquare, 0UL) & (WhiteRooks | WhiteQueens)) |
+                                    InitialiseMoves.Bishop(kingSquare, 0UL) & (WhiteBishops | WhiteQueens);
+            }
+            //Cycle through all pinners and pop the bit of the previous pinner until none left
+            while (potentialPinners != 0UL)
+            {
+                int pinnerSquare = BitOperations.TrailingZeroCount(potentialPinners);
+                UInt64 potentialPinnedPiece = InitialiseMoves.Between(kingSquare, pinnerSquare) & All;
+                if (BitOperations.PopCount(potentialPinnedPiece) == 1 && (potentialPinnedPiece & (sideToMove == "white" ? White : Black)) != 0UL)
+                {
+                    pinnedPieces[pinnerSquare] = potentialPinnedPiece;
+                }
+                potentialPinners &= potentialPinners - 1;
+            }
+            return pinnedPieces;
         }
         public void ChangeSideToMove(string sideFromJS)
         {

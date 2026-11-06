@@ -86,7 +86,6 @@
         public static UInt64 WhitePawn(int square)
         {
             UInt64 result = 0UL;
-            int rank = square / 8;
             UInt64 pawn = 1UL << square;
             if ((pawn & Board.Constants.hFile) == 0UL) result |= pawn << 9;
             if ((pawn & Board.Constants.aFile) == 0UL) result |= pawn << 7;
@@ -95,10 +94,27 @@
         public static UInt64 BlackPawn(int square)
         {
             UInt64 result = 0UL;
-            int rank = square / 8;
             UInt64 pawn = 1UL << square;
             if ((pawn & Board.Constants.aFile) == 0UL) result |= pawn >> 9;
             if ((pawn & Board.Constants.hFile) == 0UL) result |= pawn >> 7;
+            return result;
+        }
+        public static UInt64 WhitePawnPushes(int square, UInt64 blocker)
+        {
+            UInt64 result = 0UL;
+            int rank = square / 8;
+            UInt64 pawn = 1UL << square;
+            result |= pawn << 8;
+            if (rank == 1 && ((pawn << 8) & blocker) == 0UL) result |= pawn << 16;
+            return result;
+        }
+        public static UInt64 BlackPawnPushes(int square, UInt64 blocker)
+        {
+            UInt64 result = 0UL;
+            int rank = square / 8;
+            UInt64 pawn = 1UL << square;
+            result |= pawn >> 8;
+            if (rank == 6 && ((pawn >> 8) & blocker) == 0UL) result |= pawn >> 16;
             return result;
         }
     }
