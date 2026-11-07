@@ -16,13 +16,13 @@ namespace FishStock.wwwroot.Controllers
     public class DebugController : ControllerBase
     {
         [HttpGet]
-        public IActionResult Get([FromQuery] string fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w")
+        public IActionResult Get([FromQuery] string fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w", [FromQuery] string ep = "")
         {
             InitialiseMoves.Initialise(); // safe to call again, it only runs once
 
             // ---------- Read the position ----------
             var parts = fen.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            string side = parts.Length > 1 && parts[1] == "b" ? "black" : "white";
+            bool whiteToMove = parts.Length < 2 || parts[1] != "b";
             var ranks = parts[0].Split('/');
             if (ranks.Length != 8) return BadRequest("The position needs 8 ranks separated by '/'");
 
@@ -55,7 +55,7 @@ namespace FishStock.wwwroot.Controllers
 
             // ---------- Build the same objects the real controller builds ----------
             var position = new Pieces();
-            var real = new Attackers();          // true attacks
+            var real = new LegalMoves();          // true attacks
             var kingDanger = new LegalMoves();   // enemy king removed from blockers
             foreach (var p in pieces) position.Add(p.colour, p.type, p.row, p.col);
             foreach (var p in pieces)
@@ -71,11 +71,17 @@ namespace FishStock.wwwroot.Controllers
                     kingDanger.CreateBlack(p.row, p.col, p.type, position.All & ~position.WhiteKing);
                 }
             }
-            UInt64 sameColour = side == "white" ? position.White : position.Black;
+            if (ep.Length == 2)
+            {
+                int epSq = (ep[1] - '1') * 8 + (ep[0] - 'a');
+                if (whiteToMove) real.CreateEnPassent(1UL << (epSq - 8), "black");
+                else real.CreateEnPassent(1UL << (epSq + 8), "white");
+            }
+            UInt64 sameColour = whiteToMove ? position.White : position.Black;
 
             // ---------- Print results ----------
             var sb = new StringBuilder();
-            sb.AppendLine($"Side to move: {side}");
+            sb.AppendLine($"Side to move: {(whiteToMove ? "white" : "black")}");
             sb.AppendLine();
 
             // The position itself
@@ -102,14 +108,14 @@ namespace FishStock.wwwroot.Controllers
             sb.AppendLine();
 
             // Your methods
-            Run(sb, "Check(): squares non-king pieces may land on (0 for both 'no check' and 'double check' for now)",
-                () => kingDanger.Piece(side, position));
+            Run(sb, "Check(): squares non-king pieces may land on (0 for  'double check', all X for no check)",
+                () => real.Piece(whiteToMove, position));
             Run(sb, "kingMoves(): squares the king may go to",
-                () => kingDanger.King(side, sameColour));
+                () => kingDanger.King(whiteToMove, sameColour));
 
             try
             {
-                var lines = kingDanger.Pinned(side, position);
+                var lines = real.Pinned(whiteToMove, position);
                 bool any = false;
                 for (int i = 0; i < 64; i++)
                 {
@@ -123,12 +129,20 @@ namespace FishStock.wwwroot.Controllers
             {
                 sb.AppendLine($"Pinned(): THREW {ex.GetType().Name}: {ex.Message}\n");
             }
-
+            UInt64 checkMask = real.Piece(whiteToMove, position);
+            UInt64[] pins = real.Pinned(whiteToMove, position);
+            PerPiece(sb, "Knight", () => real.Knight(whiteToMove, position, checkMask, pins));
+            PerPiece(sb, "Rook", () => real.Rook(whiteToMove, position, checkMask, pins));
+            PerPiece(sb, "Bishop", () => real.Bishop(whiteToMove, position, checkMask, pins));
+            PerPiece(sb, "Queen", () => real.Queen(whiteToMove, position, checkMask, pins));
+            PerPiece(sb, "Pawn", () => real.Pawn(whiteToMove, position, checkMask, pins));
             // The raw attack sets
             Grid(sb, "Real attacks - white", real.White);
             Grid(sb, "Real attacks - black", real.Black);
             Grid(sb, "King-danger attacks - white (black king removed from blockers)", kingDanger.White);
             Grid(sb, "King-danger attacks - black (white king removed from blockers)", kingDanger.Black);
+            Grid(sb, "WhiteEnPassant attack", real.WhiteEnPassant);
+            Grid(sb, "BlackEnPassant attack", real.BlackEnPassant);
 
             return Content(sb.ToString(), "text/plain");
         }
@@ -153,6 +167,25 @@ namespace FishStock.wwwroot.Controllers
             }
             sb.AppendLine("   a b c d e f g h");
             sb.AppendLine();
+        }
+        private static void PerPiece(StringBuilder sb, string name, Func<UInt64[]> method)
+        {
+            try
+            {
+                UInt64[] moves = method();
+                bool any = false;
+                for (int i = 0; i < 64; i++)
+                {
+                    if (moves[i] == 0UL) continue;
+                    any = true;
+                    Grid(sb, $"{name} on {SquareName(i)} can move to", moves[i]);
+                }
+                if (!any) sb.AppendLine($"{name}: no moves\n");
+            }
+            catch (Exception ex)
+            {
+                sb.AppendLine($"{name}: THREW {ex.GetType().Name}: {ex.Message}\n");
+            }
         }
 
         private static string SquareName(int square) => $"{(char)('a' + square % 8)}{square / 8 + 1}";
