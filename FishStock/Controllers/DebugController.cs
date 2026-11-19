@@ -2,6 +2,7 @@
 using FishStock.Engine.Bitboards;
 using FishStock.Engine.Move_Generation;
 using System.Text;
+using FishStock.Engine.Board;
 
 namespace FishStock.wwwroot.Controllers
 {
@@ -26,7 +27,7 @@ namespace FishStock.wwwroot.Controllers
             var ranks = parts[0].Split('/');
             if (ranks.Length != 8) return BadRequest("The position needs 8 ranks separated by '/'");
 
-            var pieces = new List<(string colour, string type, int row, int col)>();
+            var pieces = new List<(bool whiteToMove, Globals.PieceType type, int row, int col)>();
             for (int i = 0; i < 8; i++)
             {
                 int row = 7 - i; // the text starts at rank 8, your row 0 is rank 1
@@ -34,33 +35,33 @@ namespace FishStock.wwwroot.Controllers
                 foreach (char ch in ranks[i])
                 {
                     if (char.IsDigit(ch)) { col += ch - '0'; continue; }
-                    string type = char.ToLower(ch) switch
+                    Globals.PieceType type = char.ToLower(ch) switch
                     {
-                        'p' => "pawn",
-                        'r' => "rook",
-                        'n' => "knight",
-                        'b' => "bishop",
-                        'q' => "queen",
-                        'k' => "king",
-                        _ => ""
+                        'p' => Globals.PieceType.Pawn,
+                        'r' => Globals.PieceType.Rook,
+                        'n' => Globals.PieceType.Knight,
+                        'b' => Globals.PieceType.Bishop,
+                        'q' => Globals.PieceType.Queen,
+                        'k' => Globals.PieceType.King,
+                        _ => (Globals.PieceType)7
                     };
-                    if (type == "" || col > 7) return BadRequest($"Problem with '{ch}' in rank {8 - i}");
-                    pieces.Add((char.IsUpper(ch) ? "white" : "black", type, row, col));
+                    if (type == (Globals.PieceType)7 || col > 7) return BadRequest($"Problem with '{ch}' in rank {8 - i}");
+                    pieces.Add((char.IsUpper(ch), type, row, col));
                     col++;
                 }
             }
-            if (pieces.Count(p => p.colour == "white" && p.type == "king") != 1 ||
-                pieces.Count(p => p.colour == "black" && p.type == "king") != 1)
+            if (pieces.Count(p => p.whiteToMove && p.type == Globals.PieceType.King) != 1 ||
+                pieces.Count(p => !p.whiteToMove && p.type == Globals.PieceType.King) != 1)
                 return BadRequest("Each side needs exactly one king");
 
             // ---------- Build the same objects the real controller builds ----------
             var position = new Pieces();
             var real = new LegalMoves();          // true attacks
             var kingDanger = new LegalMoves();   // enemy king removed from blockers
-            foreach (var p in pieces) position.Add(p.colour, p.type, p.row, p.col);
+            foreach (var p in pieces) position.PutPiece(p.whiteToMove, p.type, (ulong)(p.row * 8 + p.col));
             foreach (var p in pieces)
             {
-                if (p.colour == "white")
+                if (p.whiteToMove)
                 {
                     real.CreateWhite(p.row, p.col, p.type, position.All);
                     kingDanger.CreateWhite(p.row, p.col, p.type, position.All & ~position.BlackKing);
@@ -74,8 +75,8 @@ namespace FishStock.wwwroot.Controllers
             if (ep.Length == 2)
             {
                 int epSq = (ep[1] - '1') * 8 + (ep[0] - 'a');
-                if (whiteToMove) real.CreateEnPassent(1UL << (epSq - 8), "black");
-                else real.CreateEnPassent(1UL << (epSq + 8), "white");
+                if (whiteToMove) position.CreateEnPassent(1UL << (epSq - 8), false);
+                else position.CreateEnPassent(1UL << (epSq + 8), true);
             }
             UInt64 sameColour = whiteToMove ? position.White : position.Black;
 
@@ -89,8 +90,8 @@ namespace FishStock.wwwroot.Controllers
             for (int r = 0; r < 8; r++) for (int c = 0; c < 8; c++) letters[r, c] = '.';
             foreach (var p in pieces)
             {
-                char ch = p.type == "knight" ? 'n' : p.type[0];
-                letters[p.row, p.col] = p.colour == "white" ? char.ToUpper(ch) : ch;
+                char ch = p.type == Globals.PieceType.Knight ? 'n' : char.ToLower(p.type.ToString()[0]);
+                letters[p.row, p.col] = p.whiteToMove ? char.ToUpper(ch) : ch;
             }
             sb.AppendLine("Position");
             for (int r = 7; r >= 0; r--)
@@ -141,8 +142,7 @@ namespace FishStock.wwwroot.Controllers
             Grid(sb, "Real attacks - black", real.Black);
             Grid(sb, "King-danger attacks - white (black king removed from blockers)", kingDanger.White);
             Grid(sb, "King-danger attacks - black (white king removed from blockers)", kingDanger.Black);
-            Grid(sb, "WhiteEnPassant attack", real.WhiteEnPassant);
-            Grid(sb, "BlackEnPassant attack", real.BlackEnPassant);
+            Grid(sb, "EnPassant attack", position.EnPassant);
 
             return Content(sb.ToString(), "text/plain");
         }

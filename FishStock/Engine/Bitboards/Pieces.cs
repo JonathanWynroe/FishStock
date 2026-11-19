@@ -1,10 +1,14 @@
-﻿using FishStock.Engine.Move_Generation;
+﻿using FishStock.Engine.Board;
+using FishStock.Engine.Move_Generation;
 using System.Numerics;
 
 namespace FishStock.Engine.Bitboards
 {
     public class Pieces
     {
+        public bool WhiteToMove = true;
+        public ushort halfMoveClock = 0;
+        public ulong Key { get; private set; }
         public UInt64 WhiteRooks { get; private set; }
         public UInt64 WhiteKnights { get; private set; }
         public UInt64 WhiteBishops { get; private set; }
@@ -17,29 +21,62 @@ namespace FishStock.Engine.Bitboards
         public UInt64 BlackQueens { get; private set; }
         public UInt64 BlackPawns { get; private set; }
         public UInt64 BlackKing { get; private set; }
-        public UInt64 White => WhiteRooks | WhiteQueens | WhitePawns | WhiteKnights | WhiteKing | WhiteBishops;
-        public UInt64 Black => BlackRooks | BlackQueens | BlackPawns | BlackKnights | BlackKing | BlackBishops;
-        public UInt64 All => White | Black;
-        public Board.Constants.Colours SideToMove { get; private set; }
-        public void Add(string colour, string type, int row, int col)
+        public UInt64 EnPassant { get; private set; }
+        public UInt64 White { get; private set; }
+        public UInt64 Black { get; private set; }
+        public UInt64 All { get; private set; }
+        public byte CastlingRights { get; private set; }
+        public byte[] PieceList { get; private set; }
+        public Pieces(){
+            PieceList = new byte[64];
+            Array.Fill(PieceList, value: (byte)6); // Fill with Globals.PieceType "empty" values
+            CastlingRights = 15;
+        }
+        public void PutPiece(bool isWhite, Globals.PieceType type, ulong bit)
         {
-            UInt64 bit = 1UL << (row * 8 + col);
-            switch (colour, type)
+            switch (isWhite, type)
             {
-                case ("white", "pawn"): WhitePawns |= bit; break;
-                case ("white", "rook"): WhiteRooks |= bit; break;
-                case ("white", "knight"): WhiteKnights |= bit; break;
-                case ("white", "bishop"): WhiteBishops |= bit; break;
-                case ("white", "queen"): WhiteQueens |= bit; break;
-                case ("white", "king"): WhiteKing |= bit; break;
-                case ("black", "pawn"): BlackPawns |= bit; break;
-                case ("black", "rook"): BlackRooks |= bit; break;
-                case ("black", "knight"): BlackKnights |= bit; break;
-                case ("black", "bishop"): BlackBishops |= bit; break;
-                case ("black", "queen"): BlackQueens |= bit; break;
-                case ("black", "king"): BlackKing |= bit; break;
-                default: throw new ArgumentException($"Unknown piece {colour} {type}");
+                case (true, Globals.PieceType.Pawn):  WhitePawns |= bit; break;
+                case (true, Globals.PieceType.Knight): WhiteKnights |= bit; break;
+                case (true, Globals.PieceType.Bishop): WhiteBishops |= bit; break;
+                case (true, Globals.PieceType.Rook):WhiteRooks |= bit; break;
+                case (true, Globals.PieceType.Queen): WhiteQueens |= bit; break;
+                case (true, Globals.PieceType.King): WhiteKing |= bit; break;
+                case (false, Globals.PieceType.Pawn): BlackPawns |= bit; break;
+                case (false, Globals.PieceType.Knight): BlackKnights |= bit; break;
+                case (false, Globals.PieceType.Bishop): BlackBishops |= bit; break;
+                case (false, Globals.PieceType.Rook):BlackRooks |= bit; break;
+                case (false, Globals.PieceType.Queen):BlackQueens |= bit; break;
+                case (false, Globals.PieceType.King): BlackKing |= bit; break;
+                default: throw new ArgumentException($"Unknown piece {isWhite} {type}");
             }
+            if (isWhite) White |= bit;
+            else Black |= bit;
+            All |= bit;
+            PieceList[BitOperations.TrailingZeroCount(bit)] = (byte)type;
+            Key ^= ZobristRandoms.PieceKey(isWhite, type, BitOperations.TrailingZeroCount(bit));
+        }
+        public void RemovePiece(bool isWhite, Globals.PieceType type, ulong bit)
+        {
+            switch (isWhite, type)
+            {
+                case (true, Globals.PieceType.Pawn): WhitePawns &= ~bit; White &= ~bit; break;
+                case (true, Globals.PieceType.Rook): WhiteRooks &= ~bit; White &= ~bit; break;
+                case (true, Globals.PieceType.Knight): WhiteKnights &= ~bit; White &= ~bit; break;
+                case (true, Globals.PieceType.Bishop): WhiteBishops &= ~bit; White &= ~bit; break;
+                case (true, Globals.PieceType.Queen): WhiteQueens &= ~bit; White &= ~bit; break;
+                case (true, Globals.PieceType.King): WhiteKing &= ~bit; White &= ~bit; break;
+                case (false, Globals.PieceType.Pawn): BlackPawns &= ~bit; Black &= ~bit; break;
+                case (false, Globals.PieceType.Rook): BlackRooks &= ~bit; Black &= ~bit; break;
+                case (false, Globals.PieceType.Knight): BlackKnights &= ~bit; Black &= ~bit; break;
+                case (false, Globals.PieceType.Bishop): BlackBishops &= ~bit; Black &= ~bit; break;
+                case (false, Globals.PieceType.Queen): BlackQueens &= ~bit; Black &= ~bit; break;
+                case (false, Globals.PieceType.King): BlackKing &= ~bit; Black &= ~bit; break;
+                default: throw new ArgumentException($"Unknown piece {isWhite} {type}");
+            }
+            PieceList[BitOperations.TrailingZeroCount(bit)] = 6;
+            All &= ~bit;
+            Key ^= ZobristRandoms.PieceKey(isWhite, type, BitOperations.TrailingZeroCount(bit));
         }
         public UInt64[] Pinned(bool whiteToMove, int kingSquare)
         {
@@ -61,6 +98,7 @@ namespace FishStock.Engine.Bitboards
             {
                 int pinnerSquare = BitOperations.TrailingZeroCount(potentialPinners);
                 UInt64 potentialPinnedPiece = InitialiseMoves.Between(kingSquare, pinnerSquare) & All;
+                //if there's only 1 piece and the piece is of opposing colour, add it to the pinned pieces list
                 if (BitOperations.PopCount(potentialPinnedPiece) == 1 && (potentialPinnedPiece & (whiteToMove ? White : Black)) != 0UL)
                 {
                     pinnedPieces[pinnerSquare] = potentialPinnedPiece;
@@ -69,9 +107,33 @@ namespace FishStock.Engine.Bitboards
             }
             return pinnedPieces;
         }
-        public void ChangeSideToMove(string sideFromJS)
+        public void CreateEnPassent(UInt64 vulnerablePawnSquare, bool pawnIsWhite)
         {
-            if (sideFromJS != SideToMove.ToString()) SideToMove++;
+            //EnPassant global stores the attacked square during an en passant capture
+            if (pawnIsWhite) EnPassant = vulnerablePawnSquare >> 8;
+            else EnPassant = vulnerablePawnSquare << 8;
+        }
+        public void SetCastleFlag(bool whiteToMove, bool shortCastle)
+        {
+            ulong oldCastlingKey = ZobristRandoms.CastlingKey(CastlingRights);
+            if (whiteToMove)
+            {
+                if (shortCastle) CastlingRights ^= 1;
+                else CastlingRights ^= 2;
+            }
+            else
+            {
+                if (shortCastle) CastlingRights ^= 4;
+                else CastlingRights ^= 8;
+            }
+            Key ^= oldCastlingKey ^ ZobristRandoms.CastlingKey(CastlingRights);
+        }
+        public void ComputeKey()
+        {
+            foreach (var piece in PieceList)
+            {
+
+            }
         }
     }
 }

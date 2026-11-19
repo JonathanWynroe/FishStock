@@ -59,14 +59,14 @@
         {
             UInt64 result = 0UL;
             UInt64 knight = 1UL << square;
-            if ((knight & Board.Constants.hFile) == 0UL) result |= knight << 17;
-            if ((knight & Board.Constants.aFile) == 0UL) result |= knight >> 17;
-            if ((knight & Board.Constants.aFile) == 0UL) result |= knight << 15;
-            if ((knight & Board.Constants.hFile) == 0UL) result |= knight >> 15;
-            if ((knight & (Board.Constants.gFile | Board.Constants.hFile)) == 0UL) result |= knight << 10;
-            if ((knight & (Board.Constants.aFile | Board.Constants.bFile)) == 0UL) result |= knight >> 10;
-            if ((knight & (Board.Constants.aFile | Board.Constants.bFile)) == 0UL) result |= knight << 6;
-            if ((knight & (Board.Constants.gFile | Board.Constants.hFile)) == 0UL) result |= knight >> 6;
+            if ((knight & Board.Globals.hFile) == 0UL) result |= knight << 17;
+            if ((knight & Board.Globals.aFile) == 0UL) result |= knight >> 17;
+            if ((knight & Board.Globals.aFile) == 0UL) result |= knight << 15;
+            if ((knight & Board.Globals.hFile) == 0UL) result |= knight >> 15;
+            if ((knight & (Board.Globals.gFile | Board.Globals.hFile)) == 0UL) result |= knight << 10;
+            if ((knight & (Board.Globals.aFile | Board.Globals.bFile)) == 0UL) result |= knight >> 10;
+            if ((knight & (Board.Globals.aFile | Board.Globals.bFile)) == 0UL) result |= knight << 6;
+            if ((knight & (Board.Globals.gFile | Board.Globals.hFile)) == 0UL) result |= knight >> 6;
             return result;
         }
         public static UInt64 King(int square)
@@ -75,28 +75,28 @@
             UInt64 king = 1UL << square;
             result |= king << 8;
             result |= king >> 8;
-            if ((king & Board.Constants.hFile) == 0UL) result |= king << 9;
-            if ((king & Board.Constants.aFile) == 0UL) result |= king >> 9;
-            if ((king & Board.Constants.aFile) == 0UL) result |= king << 7;
-            if ((king & Board.Constants.hFile) == 0UL) result |= king >> 7;
-            if ((king & Board.Constants.hFile) == 0UL) result |= king << 1;
-            if ((king & Board.Constants.aFile) == 0UL) result |= king >> 1;
+            if ((king & Board.Globals.hFile) == 0UL) result |= king << 9;
+            if ((king & Board.Globals.aFile) == 0UL) result |= king >> 9;
+            if ((king & Board.Globals.aFile) == 0UL) result |= king << 7;
+            if ((king & Board.Globals.hFile) == 0UL) result |= king >> 7;
+            if ((king & Board.Globals.hFile) == 0UL) result |= king << 1;
+            if ((king & Board.Globals.aFile) == 0UL) result |= king >> 1;
             return result;
         }
         public static UInt64 WhitePawn(int square)
         {
             UInt64 result = 0UL;
             UInt64 pawn = 1UL << square;
-            if ((pawn & Board.Constants.hFile) == 0UL) result |= pawn << 9;
-            if ((pawn & Board.Constants.aFile) == 0UL) result |= pawn << 7;
+            if ((pawn & Board.Globals.hFile) == 0UL) result |= pawn << 9;
+            if ((pawn & Board.Globals.aFile) == 0UL) result |= pawn << 7;
             return result;
         }
         public static UInt64 BlackPawn(int square)
         {
             UInt64 result = 0UL;
             UInt64 pawn = 1UL << square;
-            if ((pawn & Board.Constants.aFile) == 0UL) result |= pawn >> 9;
-            if ((pawn & Board.Constants.hFile) == 0UL) result |= pawn >> 7;
+            if ((pawn & Board.Globals.aFile) == 0UL) result |= pawn >> 9;
+            if ((pawn & Board.Globals.hFile) == 0UL) result |= pawn >> 7;
             return result;
         }
         public static UInt64 WhitePawnPushes(int square, UInt64 blocker)
