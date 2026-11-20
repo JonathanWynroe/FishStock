@@ -8,10 +8,10 @@ namespace FishStock.Engine.Board
     {
         static ZobristRandoms()
         {
-            foreach (var piece in RandomPieces) RandomPieces[piece] = Next();
-            foreach (var combination in Castling) Castling[combination] = Next();
+            for (int i = 0; i < RandomPieces.Length; i++) RandomPieces[i] = Next();
+            for (int i = 0; i < Castling.Length; i++) Castling[i] = Next();
             Sides = Next();
-            foreach (var vulnerableSquare in EnPassant) EnPassant[vulnerableSquare] = Next();
+            for (int i = 0; i < EnPassant.Length; i++) EnPassant[i] = Next();
         }
 
         public static ulong[] RandomPieces = new ulong[768]; // No. Squares, pieces, sides
@@ -30,7 +30,7 @@ namespace FishStock.Engine.Board
                 return z ^ (z >> 31);
             }
         }
-        public static ulong PieceKey(bool isWhite, Board.Globals.PieceType type, int square)
+        public static ulong PieceKey(bool isWhite, Globals.PieceType type, int square)
             => RandomPieces[((isWhite ? 0 : 1) * 6 + (int)type) * 64 + square];
         public static ulong CastlingKey(byte castlingRights)
             => Castling[castlingRights];
