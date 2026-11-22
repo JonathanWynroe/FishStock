@@ -10,14 +10,14 @@ namespace FishStock.Engine.Board
         {
             for (int i = 0; i < RandomPieces.Length; i++) RandomPieces[i] = Next();
             for (int i = 0; i < Castling.Length; i++) Castling[i] = Next();
-            Sides = Next();
+            BlackToMove = Next();
             for (int i = 0; i < EnPassant.Length; i++) EnPassant[i] = Next();
         }
 
         public static ulong[] RandomPieces = new ulong[768]; // No. Squares, pieces, sides
         public static ulong[] Castling = new ulong[16]; // No. Castling permissions combinations 0000 -> 1111
-        public static ulong Sides; // No. Sides
-        public static ulong[] EnPassant = new ulong[65]; // No of squares + a key for all empty
+        public static ulong BlackToMove; // Only a key for black to move
+        public static ulong[] EnPassant = new ulong[8]; // One square for each enpassant file, only 8 as BlackToMove tells which side can move
         private static ulong state = 125UL; // any fixed constant
 
         private static ulong Next() // Splitmix64 algorithm (Simple PRNG)
@@ -35,6 +35,6 @@ namespace FishStock.Engine.Board
         public static ulong CastlingKey(byte castlingRights)
             => Castling[castlingRights];
         public static ulong EnPassantKey(ulong enPassantBit)
-            => EnPassant[BitOperations.TrailingZeroCount(enPassantBit)];
+            => enPassantBit != 0UL ? EnPassant[BitOperations.TrailingZeroCount(enPassantBit) % 8] : 0UL;        
     }
 }
