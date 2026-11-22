@@ -25,13 +25,11 @@ namespace FishStock.Engine.Bitboards
         public UInt64 White { get; private set; }
         public UInt64 Black { get; private set; }
         public UInt64 All { get; private set; }
-        public byte[] CastlingRights { get; private set; }
+        public byte CastlingRights = 15; // bit 0 = white short, bit 1 = white long, bit 2 = black short, bit 3 = black long.
         public byte[] PieceList { get; private set; }
         public Pieces(){
             PieceList = new byte[64];
             Array.Fill(PieceList, value: (byte)6); // Fill with Globals.PieceType "empty" values
-            CastlingRights = new byte[64];
-            Array.Fill(PieceList,value: (byte)15);   
         }
         public void PutPiece(bool isWhite, Globals.PieceType type, ulong bit)
         {
@@ -108,29 +106,26 @@ namespace FishStock.Engine.Bitboards
             }
             return pinnedPieces;
         }
-        public void CreateEnPassent(UInt64 vulnerablePawnSquare, bool pawnIsWhite)
+        public void CreateEnPassant(UInt64 vulnerablePawnSquare, bool pawnIsWhite)
         {
             //EnPassant field stores the attacked square during an en passant capture
             if (pawnIsWhite) EnPassant = vulnerablePawnSquare >> 8;
             else EnPassant = vulnerablePawnSquare << 8;
         }
-        public void SetCastleFlag(bool whiteToMove, bool shortCastle){
-            {
-                Key &= CastlingRights
-            }
-        
+
+        /* add back in later when other stuff is created.
         public ulong ComputeKey()
         {
             ulong computedKey = 0UL;
             for (int square = 0; square < 64; square++)
             {
                 if (PieceList[square] != 6) 
-                    computedKey ^= ZobristRandoms.PieceKey((White & (ulong)Math.Pow(2, square)) != 0UL, (Globals.PieceType)PieceList[square], square);
+                    computedKey ^= ZobristRandoms.PieceKey((White & 1UL << square) != 0UL, (Globals.PieceType)PieceList[square], square);
             }
             computedKey ^= ZobristRandoms.CastlingKey(CastlingRights);
             computedKey ^= ZobristRandoms.EnPassantKey(EnPassant);
             computedKey ^= ZobristRandoms.Sides;
             return computedKey;
-        }
+        }*/ 
     }
 }
