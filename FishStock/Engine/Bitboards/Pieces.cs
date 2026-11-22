@@ -8,6 +8,7 @@ namespace FishStock.Engine.Bitboards
     {
         public bool WhiteToMove = true;
         public ushort halfMoveClock = 0;
+        public ushort fullMoves = 1;
         public ulong Key { get; private set; }
         public UInt64 WhiteRooks { get; private set; }
         public UInt64 WhiteKnights { get; private set; }
@@ -112,8 +113,114 @@ namespace FishStock.Engine.Bitboards
             if (pawnIsWhite) EnPassant = vulnerablePawnSquare >> 8;
             else EnPassant = vulnerablePawnSquare << 8;
         }
+        public void FENLoader(string FEN)
+        {
+            ResetBoardState();
+            int file = 0;
+            int rank = 7;
+            int square = (rank * 8) + file;
+            var parts = FEN.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 0) throw new InvalidDataException("Empty FEN string");
+            foreach (char c in parts[0])
+            {
+                if (c == '/')
+                {
+                    if (file != 8) throw new InvalidDataException("Wrong amount of squares");
+                    rank--;
+                    if (rank < 0) throw new InvalidDataException("Too many ranks");
+                    file = 0;
+                }
+                else if (char.IsDigit(c))
+                {
+                    file += int.Parse(c.ToString());
+                }
+                else if (char.ToUpper(c) == c)
+                {
+                    switch (c)
+                    {
+                        case 'P': WhitePawns |= 1UL << square; PieceList[square] = (byte)Globals.PieceType.Pawn; file++; break;
+                        case 'N': WhiteKnights |= 1UL << square; PieceList[square] = (byte)Globals.PieceType.Knight; file++; break;
+                        case 'B': WhiteBishops |= 1UL << square; PieceList[square] = (byte)Globals.PieceType.Bishop; file++; break;
+                        case 'R': WhiteRooks |= 1UL << square; PieceList[square] = (byte)Globals.PieceType.Rook; file++; break;
+                        case 'Q': WhiteQueens |= 1UL << square; PieceList[square] = (byte)Globals.PieceType.Queen; file++; break;
+                        case 'K': WhiteKing |= 1UL << square; PieceList[square] = (byte)Globals.PieceType.King; file++; break;
+                        default: throw new InvalidDataException($"Unrecognised FEN character '{c}'");
+                    }
+                    White |= 1UL << square;
+                    All |= 1UL << square;
+                }
+                else
+                {
+                    switch (c)
+                    {
+                        case 'p': BlackPawns |= 1UL << square; PieceList[square] = (byte)Globals.PieceType.Pawn; file++; break;
+                        case 'n': BlackKnights |= 1UL << square; PieceList[square] = (byte)Globals.PieceType.Knight; file++; break;
+                        case 'b': BlackBishops |= 1UL << square; PieceList[square] = (byte)Globals.PieceType.Bishop; file++; break;
+                        case 'r': BlackRooks |= 1UL << square; PieceList[square] = (byte)Globals.PieceType.Rook; file++; break;
+                        case 'q': BlackQueens |= 1UL << square; PieceList[square] = (byte)Globals.PieceType.Queen; file++; break;
+                        case 'k': BlackKing |= 1UL << square; PieceList[square] = (byte)Globals.PieceType.King; file++; break;
+                        default: throw new InvalidDataException($"Unrecognised FEN character '{c}'");
+                    }
+                    Black |= 1UL << square;
+                    All |= 1UL << square;
+                }
+                square = (rank * 8) + file;
+            }
+            if (file != 8 ) throw new InvalidDataException("Wrong amount of squares");
+            if (rank != 0) throw new InvalidDataException("Too little ranks");
+            if (BitOperations.PopCount(WhiteKing) != 1 || BitOperations.PopCount(BlackKing) != 1)
+            {
+                throw new InvalidDataException("Incorrect number of kings");
+            }
 
-        /* add back in later when other stuff is created.
+            if (((parts.Length >= 2) && parts[1] == "w") || parts.Length < 2) WhiteToMove = true;
+            else if (parts.Length >= 2 && parts[1] == "b") WhiteToMove = false;
+            else throw new InvalidDataException("No side specified");
+
+            if (parts.Length >= 3)
+            {
+                if (parts[2].Contains('K')) CastlingRights |= 1;   // white short
+                if (parts[2].Contains('Q')) CastlingRights |= 2;   // white long
+                if (parts[2].Contains('k')) CastlingRights |= 4;   // black short
+                if (parts[2].Contains('q')) CastlingRights |= 8;   // black long
+            }
+            // En passant square: the "ep" query parameter wins, otherwise the 4th FEN field
+
+            if (parts.Length >= 4 && parts[3] != "-")
+            {
+                if (parts[3].Length != 2 || parts[3][0] < 'a' || parts[3][0] > 'h' || parts[3][1] != (WhiteToMove ? '6' : '3'))
+                    throw new InvalidDataException("Enpassant square is non-valid");
+                EnPassant = 1UL << ((byte)(((parts[3][1]) - '1') * 8) + (parts[3][0] - 'a'));
+            }
+            if (parts.Length >= 5 && parts[4] != "-") halfMoveClock = ushort.Parse(parts[4]);
+            if (parts.Length >= 6 && parts[4] != "-") fullMoves = ushort.Parse(parts[5]);
+            Key = ComputeKey();
+        }
+        public void ResetBoardState()
+        {
+            All = 0UL;
+            halfMoveClock = 0;
+            fullMoves = 1;
+            White = 0UL;
+            WhiteBishops = 0UL;
+            WhiteKing = 0UL;
+            WhiteKnights = 0UL;
+            WhitePawns = 0UL;
+            WhiteQueens = 0UL;
+            WhiteRooks = 0UL;
+            Black = 0UL;
+            BlackBishops = 0UL;
+            BlackKing = 0UL;
+            BlackKnights = 0UL;
+            BlackPawns = 0UL;
+            BlackQueens = 0UL;
+            BlackRooks = 0UL;
+            CastlingRights = 0;
+            EnPassant = 0UL;
+            Key = 0UL;
+            Array.Fill(PieceList, value: (byte)6);
+        }
+        
         public ulong ComputeKey()
         {
             ulong computedKey = 0UL;
@@ -124,8 +231,8 @@ namespace FishStock.Engine.Bitboards
             }
             computedKey ^= ZobristRandoms.CastlingKey(CastlingRights);
             computedKey ^= ZobristRandoms.EnPassantKey(EnPassant);
-            computedKey ^= ZobristRandoms.Sides;
+            if(!WhiteToMove) computedKey ^= ZobristRandoms.BlackToMove;
             return computedKey;
-        }*/ 
+        }
     }
 }
