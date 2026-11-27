@@ -1,5 +1,4 @@
-﻿
-using System.Numerics;
+﻿using System.Numerics;
 
 namespace FishStock.Engine.Board
 {
@@ -18,7 +17,7 @@ namespace FishStock.Engine.Board
         public static ulong[] Castling = new ulong[16]; // No. Castling permissions combinations 0000 -> 1111
         public static ulong BlackToMove; // Only a key for black to move
         public static ulong[] EnPassant = new ulong[8]; // One square for each enpassant file, only 8 as BlackToMove tells which side can move
-        private static ulong state = 125UL; // any fixed constant
+        private static ulong state = 125UL; // any fixed constant - but always use "125UL" from now on otherwise all saved positions will need to be regenerated.
 
         private static ulong Next() // Splitmix64 algorithm (Simple PRNG)
         {
@@ -31,7 +30,7 @@ namespace FishStock.Engine.Board
             }
         }
         public static ulong PieceKey(bool isWhite, Globals.PieceType type, int square)
-            => RandomPieces[((isWhite ? 0 : 1) * 6 + (int)type) * 64 + square];
+            => RandomPieces[((isWhite ? 0 : 1) * 6 + (byte)type) * 64 + square];
         public static ulong CastlingKey(byte castlingRights)
             => Castling[castlingRights];
         public static ulong EnPassantKey(ulong enPassantBit)

@@ -52,9 +52,9 @@ namespace FishStock.wwwroot.Controllers
                 for (int c = 0; c < 8; c++)
                 {
                     int sq = r * 8 + c;
-                    byte t = pos.PieceList[sq];
-                    char ch = t == 6 ? '.' : "pnbrqk"[t];
-                    if (t != 6 && ((pos.White >> sq) & 1UL) != 0UL) ch = char.ToUpper(ch);
+                    Globals.PieceType t = pos.PieceList[sq];
+                    char ch = (byte)t == 6 ? '.' : "pnbrqk"[(byte)t];
+                    if ((byte)t != 6 && ((pos.White >> sq) & 1UL) != 0UL) ch = char.ToUpper(ch);
                     sb.Append(ch).Append(' ');
                 }
                 sb.AppendLine();
@@ -97,14 +97,14 @@ namespace FishStock.wwwroot.Controllers
             sb.AppendLine($"Double pushes move exactly two ranks: {PassFail(s.Moves.Where(m => m.Flag == 1).All(m => Math.Abs(m.To - m.From) == 16))}");
             sb.AppendLine($"Castling moves start on the king and have the right flag: {PassFail(s.Moves.Where(m => m.Flag == 2 || m.Flag == 3).All(m => ((white ? pos.WhiteKing : pos.BlackKing) >> m.From & 1UL) != 0UL && ((m.Flag == 2 && m.To % 8 == 6) || (m.Flag == 3 && m.To % 8 == 2))))}");
             sb.AppendLine($"Pawn moves onto the last rank are all promotions: {PassFail(s.Moves.Where(m => pos.PieceList[m.From] == 0 && (m.To / 8 == 0 || m.To / 8 == 7)).All(m => m.IsPromotion))}");
-            sb.AppendLine($"King moves go one square: {PassFail(s.Moves.Where(m => pos.PieceList[m.From] == 5 && m.Flag != 2 && m.Flag != 3).All(m => Math.Max(Math.Abs(m.From % 8 - m.To % 8), Math.Abs(m.From / 8 - m.To / 8)) == 1))}");
+            sb.AppendLine($"King moves go one square: {PassFail(s.Moves.Where(m => (byte)pos.PieceList[m.From] == 5 && m.Flag != 2 && m.Flag != 3).All(m => Math.Max(Math.Abs(m.From % 8 - m.To % 8), Math.Abs(m.From / 8 - m.To / 8)) == 1))}");
             sb.AppendLine();
 
             // ---------- Hash and board-state checks (Key = pieces only for now) ----------
             sb.AppendLine("Hash and board checks");
             sb.AppendLine($"Key: 0x{pos.Key:X16}");
             bool boardMatches = s.Parsed.All(p =>
-                pos.PieceList[p.row * 8 + p.col] == (byte)p.type &&
+                pos.PieceList[p.row * 8 + p.col] == p.type &&
                 ((((p.white ? pos.White : pos.Black) >> (p.row * 8 + p.col)) & 1UL) != 0UL));
             sb.AppendLine($"Pieces object matches the FEN square by square: {PassFail(boardMatches)}");
             sb.AppendLine($"All == White | Black: {PassFail(pos.All == (pos.White | pos.Black))}");
@@ -174,7 +174,7 @@ namespace FishStock.wwwroot.Controllers
                 bool listOk =
                     s.Moves.All(m => ((own >> m.From) & 1UL) != 0UL && ((own >> m.To) & 1UL) == 0UL)
                     && s.Moves.Select(m => (m.From, m.To, m.Flag)).Distinct().Count() == s.Moves.Count
-                    && s.Moves.Where(m => s.Position.PieceList[m.From] == 5 && m.Flag != 2 && m.Flag != 3)
+                    && s.Moves.Where(m => (byte)s.Position.PieceList[m.From] == 5 && m.Flag != 2 && m.Flag != 3)
                               .All(m => Math.Max(Math.Abs(m.From % 8 - m.To % 8), Math.Abs(m.From / 8 - m.To / 8)) == 1);
                 bool ok = s.GenerationError == null && s.Moves.Count == expected && listOk;
                 if (ok) passed++;
@@ -521,7 +521,7 @@ namespace FishStock.wwwroot.Controllers
             if (a.WhiteToMove != b.WhiteToMove) d.Add($"WhiteToMove: {a.WhiteToMove} vs {b.WhiteToMove}");
             if (a.CastlingRights != b.CastlingRights) d.Add($"CastlingRights: {a.CastlingRights} vs {b.CastlingRights}");
             if (a.EnPassant != b.EnPassant) d.Add($"EnPassant: 0x{a.EnPassant:X16} vs 0x{b.EnPassant:X16}");
-            if (a.halfMoveClock != b.halfMoveClock) d.Add($"halfMoveClock: {a.halfMoveClock} vs {b.halfMoveClock}");
+            if (a.HalfMoveClock != b.HalfMoveClock) d.Add($"HalfMoveClock: {a.HalfMoveClock} vs {b.HalfMoveClock}");
             if (a.Key != b.Key) d.Add($"Key: 0x{a.Key:X16} vs 0x{b.Key:X16}");
             return d;
         }
@@ -585,8 +585,8 @@ namespace FishStock.wwwroot.Controllers
             foreach (var (fen, expected) in new[] { ("4k3/8/8/8/8/8/8/4K3 w - - 0 1", 1), ("4k3/8/8/8/8/8/8/4K3 b - - 12 40", 40), ("4k3/8/8/8/8/8/8/4K3 w - -", 1) })
             {
                 var got = TryLoad(fen, out string? err);
-                Report(got != null && got.fullMoves == expected, $"Fullmove number {expected} from \"{fen}\"",
-                    new[] { got == null ? $"loader threw {err}" : $"fullMoves is {got.fullMoves}" });
+                Report(got != null && got.FullMoves == expected, $"Fullmove number {expected} from \"{fen}\"",
+                    new[] { got == null ? $"loader threw {err}" : $"FullMoves is {got.FullMoves}" });
             }
             foreach (var c in fieldCases)
             {
@@ -596,7 +596,7 @@ namespace FishStock.wwwroot.Controllers
                 if (got.WhiteToMove != c.white) diffs.Add($"WhiteToMove: expected {c.white}, got {got.WhiteToMove}");
                 if (got.CastlingRights != c.rights) diffs.Add($"CastlingRights: expected {c.rights}, got {got.CastlingRights}");
                 if (got.EnPassant != c.ep) diffs.Add($"EnPassant: expected 0x{c.ep:X16}, got 0x{got.EnPassant:X16}");
-                if (got.halfMoveClock != c.half) diffs.Add($"halfMoveClock: expected {c.half}, got {got.halfMoveClock}");
+                if (got.HalfMoveClock != c.half) diffs.Add($"HalfMoveClock: expected {c.half}, got {got.HalfMoveClock}");
                 Report(diffs.Count == 0, c.name, diffs);
             }
             sb.AppendLine();
@@ -676,6 +676,344 @@ namespace FishStock.wwwroot.Controllers
             sb.AppendLine();
 
             sb.Insert(0, $"{passed} of {total} FEN loader checks passed\n\n");
+            return Content(sb.ToString(), "text/plain");
+        }
+        // ---------- MakeMove / UnmakeMove tests: visit /api/debug/maketest ----------
+        // Castling, en passant and promotion moves are skipped until those steps are written (see IsPlain).
+
+        private static List<Move> GenerateMoves(Pieces pos)
+        {
+            var real = new LegalMoves();
+            var list = new MoveList();
+            bool white = pos.WhiteToMove;
+            ulong checkMask = real.GenerateCheckMask(white, pos);
+            ulong[] pins = real.Pinned(white, pos);
+            real.Knight(white, pos, checkMask, pins, list);
+            real.Rook(white, pos, checkMask, pins, list);
+            real.Bishop(white, pos, checkMask, pins, list);
+            real.Queen(white, pos, checkMask, pins, list);
+            real.Pawn(white, pos, checkMask, pins, list);
+            real.Castle(white, pos, list);
+            real.King(white, pos, list);
+            var moves = new List<Move>();
+            for (int i = 0; i < list.LegalMovesCount; i++) moves.Add(list.AllMoves[i]);
+            return moves;
+        }
+
+
+        private static List<string> FullDifferences(Pieces a, Pieces b)
+        {
+            var d = StateDifferences(a, b);
+            if (a.FullMoves != b.FullMoves) d.Add($"fullMoves: {a.FullMoves} vs {b.FullMoves}");
+            return d;
+        }
+
+        // Returns a description of the first inconsistency in the board, or null if it is consistent.
+        private static string? BoardProblem(Pieces p)
+        {
+            if (p.All != (p.White | p.Black)) return "All != White | Black";
+            if ((p.White & p.Black) != 0UL) return "a square is marked both white and black";
+            ulong[] white = { p.WhitePawns, p.WhiteKnights, p.WhiteBishops, p.WhiteRooks, p.WhiteQueens, p.WhiteKing };
+            ulong[] black = { p.BlackPawns, p.BlackKnights, p.BlackBishops, p.BlackRooks, p.BlackQueens, p.BlackKing };
+            ulong whiteUnion = 0UL, blackUnion = 0UL;
+            for (int t = 0; t < 6; t++) { whiteUnion |= white[t]; blackUnion |= black[t]; }
+            if (whiteUnion != p.White) return "White does not match the white piece bitboards";
+            if (blackUnion != p.Black) return "Black does not match the black piece bitboards";
+            for (int sq = 0; sq < 64; sq++)
+            {
+                int found = 6, count = 0;
+                for (int t = 0; t < 6; t++)
+                {
+                    if (((white[t] >> sq) & 1UL) != 0UL) { found = t; count++; }
+                    if (((black[t] >> sq) & 1UL) != 0UL) { found = t; count++; }
+                }
+                if (count > 1) return $"{SquareName(sq)} holds more than one piece";
+                if ((byte)p.PieceList[sq] != found) return $"PieceList[{SquareName(sq)}] is {p.PieceList[sq]} but the bitboards say {found}";
+            }
+            ulong computed = p.ComputeKey();
+            if (p.Key != computed) return $"incremental Key 0x{p.Key:X16} differs from ComputeKey 0x{computed:X16}";
+            return null;
+        }
+
+        // Castling rights after a move, worked out independently of MakeMove's own method.
+        private static byte ExpectedRights(byte rights, int from, int to)
+        {
+            foreach (int sq in new[] { from, to })
+            {
+                if (sq == 4) rights &= 12;        // e1: both white rights
+                else if (sq == 0) rights &= 13;   // a1: white long
+                else if (sq == 7) rights &= 14;   // h1: white short
+                else if (sq == 60) rights &= 3;   // e8: both black rights
+                else if (sq == 56) rights &= 7;   // a8: black long
+                else if (sq == 63) rights &= 11;  // h8: black short
+            }
+            return rights;
+        }
+
+        // Makes the move on pos, checks the result, unmakes it, and checks pos is back to how reference looks.
+        // Returns a list of problems, empty if everything is right.
+        private static List<string> RoundTrip(Pieces pos, Pieces reference, Move m)
+        {
+            var problems = new List<string>();
+            bool moverWhite = pos.WhiteToMove;
+            int from = m.From, to = m.To, flag = m.Flag;
+            Globals.PieceType movingType = pos.PieceList[from];
+            bool isCapture = pos.PieceList[to] != Globals.PieceType.Empty;
+            byte rightsBefore = pos.CastlingRights;
+            int halfBefore = pos.HalfMoveClock;
+            int fullBefore = pos.FullMoves;
+            int ownPawnsBefore = BitOperations.PopCount(moverWhite ? pos.WhitePawns : pos.BlackPawns);
+            int oppPawnsBefore = BitOperations.PopCount(moverWhite ? pos.BlackPawns : pos.WhitePawns);
+            int oppPiecesBefore = BitOperations.PopCount(moverWhite ? pos.Black : pos.White);
+
+            pos.MakeMove((byte)from, (byte)to, (Globals.Flags)flag);
+
+            string? board = BoardProblem(pos);
+            if (board != null) problems.Add("after make: " + board);
+            if (pos.WhiteToMove == moverWhite) problems.Add("after make: side to move did not change");
+            if (pos.PieceList[from] != Globals.PieceType.Empty) problems.Add("after make: the from square is not empty");
+
+            // A promotion turns the pawn into the promoted piece: flags 8/12 queen, 9/13 rook, 10/14 bishop, 11/15 knight
+            Globals.PieceType expectedType = movingType;
+            if (flag >= 8) expectedType = (Globals.PieceType)(4 - (flag & 3));
+            if (pos.PieceList[to] != expectedType) problems.Add($"after make: PieceList[to] is {pos.PieceList[to]}, expected {expectedType}");
+
+            ulong own = moverWhite ? pos.White : pos.Black;
+            ulong opp = moverWhite ? pos.Black : pos.White;
+            if (((own >> to) & 1UL) == 0UL) problems.Add("after make: the mover's colour is not on the to square");
+            if (((opp >> to) & 1UL) != 0UL) problems.Add("after make: the opponent's colour is still on the to square");
+
+            int expectedOppPieces = oppPiecesBefore - ((isCapture || flag == 5) ? 1 : 0);
+            int oppPiecesAfter = BitOperations.PopCount(opp);
+            if (oppPiecesAfter != expectedOppPieces) problems.Add($"after make: the opponent has {oppPiecesAfter} pieces, expected {expectedOppPieces}");
+
+            ulong expectedEp = flag == 1 ? 1UL << ((from + to) / 2) : 0UL;
+            if (pos.EnPassant != expectedEp) problems.Add($"after make: EnPassant is 0x{pos.EnPassant:X16}, expected 0x{expectedEp:X16}");
+            byte expectedRights = ExpectedRights(rightsBefore, from, to);
+            if (pos.CastlingRights != expectedRights) problems.Add($"after make: CastlingRights is {pos.CastlingRights}, expected {expectedRights}");
+            int expectedHalf = (movingType == 0 || isCapture) ? 0 : halfBefore + 1;
+            if (pos.HalfMoveClock != expectedHalf) problems.Add($"after make: HalfMoveClock is {pos.HalfMoveClock}, expected {expectedHalf}");
+            int expectedFull = fullBefore + (moverWhite ? 0 : 1);
+            if (pos.FullMoves != expectedFull) problems.Add($"after make: FullMoves is {pos.FullMoves}, expected {expectedFull}");
+
+            // Castling: the rook must jump to the other side of the king
+            if (flag == 2 || flag == 3)
+            {
+                int rookFrom = flag == 2 ? to + 1 : to - 2;
+                int rookTo = flag == 2 ? to - 1 : to + 1;
+                if (pos.PieceList[rookFrom] != Globals.PieceType.Empty) problems.Add($"after make: the rook is still on {SquareName(rookFrom)}");
+                if (pos.PieceList[rookTo] != Globals.PieceType.Rook) problems.Add($"after make: there is no rook on {SquareName(rookTo)}");
+                else if (((own >> rookTo) & 1UL) == 0UL) problems.Add($"after make: the rook on {SquareName(rookTo)} is the wrong colour");
+            }
+
+            // En passant: the captured pawn is behind the target square, not on it
+            if (flag == 5)
+            {
+                int capturedSquare = moverWhite ? to - 8 : to + 8;
+                if (pos.PieceList[capturedSquare] != Globals.PieceType.Empty) problems.Add($"after make: the captured pawn is still on {SquareName(capturedSquare)}");
+                int oppPawnsAfter = BitOperations.PopCount(moverWhite ? pos.BlackPawns : pos.WhitePawns);
+                if (oppPawnsAfter != oppPawnsBefore - 1) problems.Add($"after make: the opponent has {oppPawnsAfter} pawns, expected {oppPawnsBefore - 1}");
+            }
+
+            // Promotion: the pawn must be gone
+            if (flag >= 8)
+            {
+                int ownPawnsAfter = BitOperations.PopCount(moverWhite ? pos.WhitePawns : pos.BlackPawns);
+                if (ownPawnsAfter != ownPawnsBefore - 1) problems.Add($"after make: the mover has {ownPawnsAfter} pawns, expected {ownPawnsBefore - 1}");
+            }
+
+            pos.UnmakeMove();   // note the argument order: to, then from
+
+            foreach (var d in FullDifferences(pos, reference)) problems.Add("after unmake: " + d);
+            return problems;
+        }
+
+        [HttpGet("maketest")]
+        public IActionResult MakeTest()
+        {
+            InitialiseMoves.Initialise();
+            var sb = new StringBuilder();
+            int total = 0, passed = 0;
+            void Report(bool ok, string text, IEnumerable<string>? details = null)
+            {
+                total++;
+                if (ok) passed++;
+                sb.AppendLine($"{(ok ? "PASS" : "FAIL")}  {text}");
+                if (!ok && details != null)
+                {
+                    var list = details.ToList();
+                    foreach (var line in list.Take(8)) sb.AppendLine($"      {line}");
+                    if (list.Count > 8) sb.AppendLine($"      ... and {list.Count - 8} more. Fix the first one and rerun, the rest are often knock-on failures.");
+                }
+            }
+
+            var fens = new[]
+            {
+        "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
+        "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+        "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1",
+        "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1",
+        "r2q1rk1/pP1p2pp/Q4n2/bbp1p3/Np6/1B3NBn/pPPP1PPP/R3K2R b KQ - 0 1",
+        "rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8",
+        "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10",
+        "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
+        "r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 0 1",
+        "4r2k/8/8/8/8/8/8/R3K2R w KQ - 0 1",
+        "4r1k1/8/8/8/8/8/4R3/4K3 w - - 0 1",
+        "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1",
+        "8/8/8/KPp4r/8/8/8/7k w - c6 0 1",
+    };
+
+            // ---------- Part 1: every plain move in each position, made and unmade ----------
+            // Checks the board, key, castling rights, en passant, clocks and side after making, then that unmake restores everything.
+            int roundTrips = 0, skipped = 0;
+            var failures1 = new List<string>();
+            foreach (var fen in fens)
+            {
+                try
+                {
+                    var pos = TryLoad(fen, out string? e1);
+                    var reference = TryLoad(fen, out string? e2);
+                    if (pos == null || reference == null) { failures1.Add($"{fen}: loader threw {e1 ?? e2}"); continue; }
+                    foreach (var m in GenerateMoves(pos))
+                    {
+                        roundTrips++;
+                        foreach (var p in RoundTrip(pos, reference, m)) failures1.Add($"{fen} | {MoveName(m)}: {p}");
+                    }
+                }
+                catch (Exception ex) { failures1.Add($"{fen}: THREW {ex.GetType().Name}: {ex.Message}"); }
+            }
+            Report(failures1.Count == 0, $"Part 1: {roundTrips} single-move round trips in {fens.Length} positions ({skipped} castling, en passant and promotion moves skipped)", failures1);
+
+            // ---------- Part 2: two moves deep, unmaking in reverse order ----------
+            // Catches an undo stack that only works for one level, and state that unmake fails to restore from the right record.
+            int pairs = 0;
+            var failures2 = new List<string>();
+            foreach (var fen in fens)
+            {
+                try
+                {
+                    var pos = TryLoad(fen, out string? e1);
+                    var rootRef = TryLoad(fen, out string? e2);
+                    if (pos == null || rootRef == null) { failures2.Add($"{fen}: loader threw {e1 ?? e2}"); continue; }
+                    foreach (var m1 in GenerateMoves(pos).ToList())
+                    {
+                        var midRef = TryLoad(fen, out _)!;
+                        midRef.MakeMove((byte)m1.From, (byte)m1.To, (Globals.Flags)m1.Flag);
+                        pos.MakeMove((byte)m1.From, (byte)m1.To, (Globals.Flags)m1.Flag);
+                        foreach (var m2 in GenerateMoves(pos).ToList())
+                        {
+                            pairs++;
+                            foreach (var p in RoundTrip(pos, midRef, m2)) failures2.Add($"{fen} | {MoveName(m1)} then {MoveName(m2)}: {p}");
+                        }
+                        pos.UnmakeMove();
+                        foreach (var d in FullDifferences(pos, rootRef)) failures2.Add($"{fen} | after {MoveName(m1)} and unmaking it: {d}");
+                    }
+                }
+                catch (Exception ex) { failures2.Add($"{fen}: THREW {ex.GetType().Name}: {ex.Message}"); }
+            }
+            Report(failures2.Count == 0, $"Part 2: {pairs} two-move sequences made and unmade in reverse order", failures2);
+            sb.AppendLine();
+
+            // ---------- Part 3: hand-checked moves, compared with a position loaded from the FEN after the move ----------
+            // The made position must equal the loaded one in every field, including the key, which tests incremental hashing.
+            sb.AppendLine("Part 3: hand-checked moves");
+            var handCases = new (string name, string fen, int from, int to, int flag, string after)[]
+            {
+        ("White double push sets en passant e3", "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", 12, 28, 1, "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1"),
+        ("Black double push sets e6 and raises fullmove", "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1", 52, 36, 1, "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2"),
+        ("A knight move clears en passant", "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2", 6, 21, 0, "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2"),
+        ("White pawn capture resets the halfmove clock", "4k3/8/8/3p4/4P3/8/8/4K3 w - - 5 10", 28, 35, 4, "4k3/8/8/3P4/8/8/8/4K3 b - - 0 10"),
+        ("Black pawn capture raises fullmove", "4k3/8/8/3p4/4P3/8/8/4K3 b - - 5 10", 35, 28, 4, "4k3/8/8/8/4p3/8/8/4K3 w - - 0 11"),
+        ("A pawn push resets the halfmove clock", "4k3/8/8/8/8/8/4P3/4K3 w - - 9 20", 12, 20, 0, "4k3/8/8/8/8/4P3/8/4K3 b - - 0 20"),
+        ("A rook move adds to the halfmove clock", "4k3/8/8/8/8/8/8/R3K3 w - - 3 7", 0, 8, 0, "4k3/8/8/8/8/8/R7/4K3 b - - 4 7"),
+        ("A bishop capturing the h1 rook removes white's short right", "4k3/8/8/8/8/8/6b1/4K2R b K - 0 1", 14, 7, 4, "4k3/8/8/8/8/8/8/4K2b w - - 0 2"),
+        ("The white king moving removes both white rights", "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", 4, 12, 0, "r3k2r/8/8/8/8/8/4K3/R6R b kq - 1 1"),
+        ("The black king moving removes both black rights", "r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 0 1", 60, 52, 0, "r6r/4k3/8/8/8/8/8/R3K2R w KQ - 1 2"),
+        ("The a1 rook moving removes white's long right", "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", 0, 8, 0, "r3k2r/8/8/8/8/8/R7/4K2R b Kkq - 1 1"),
+        ("The h1 rook moving removes white's short right", "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", 7, 15, 0, "r3k2r/8/8/8/8/8/7R/R3K3 b Qkq - 1 1"),
+        ("Rook takes rook on a8 removes white long and black long", "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", 0, 56, 4, "R3k2r/8/8/8/8/8/8/4K2R b Kk - 0 1"),
+        ("A king move clears en passant", "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1", 4, 12, 0, "4k3/8/8/3pP3/8/8/4K3/8 b - - 1 1"),
+        ("White short castle moves the rook", "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", 4, 6, 2, "r3k2r/8/8/8/8/8/8/R4RK1 b kq - 1 1"),
+("White long castle moves the rook", "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", 4, 2, 3, "r3k2r/8/8/8/8/8/8/2KR3R b kq - 1 1"),
+("Black short castle moves the rook", "r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 0 1", 60, 62, 2, "r4rk1/8/8/8/8/8/8/R3K2R w KQ - 1 2"),
+("Black long castle moves the rook", "r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 0 1", 60, 58, 3, "2kr3r/8/8/8/8/8/8/R3K2R w KQ - 1 2"),
+("White en passant removes the pawn behind d6", "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1", 36, 43, 5, "4k3/8/3P4/8/8/8/8/4K3 b - - 0 1"),
+("Black en passant removes the pawn behind e3", "4k3/8/8/8/3pP3/8/8/4K3 b - e3 0 1", 27, 20, 5, "4k3/8/8/8/8/4p3/8/4K3 w - - 0 2"),
+("White promotes to a queen", "4k3/P7/8/8/8/8/8/4K3 w - - 0 1", 48, 56, 8, "Q3k3/8/8/8/8/8/8/4K3 b - - 0 1"),
+("White underpromotes to a knight", "4k3/P7/8/8/8/8/8/4K3 w - - 0 1", 48, 56, 11, "N3k3/8/8/8/8/8/8/4K3 b - - 0 1"),
+("White promotes with a capture on a8", "r3k3/1P6/8/8/8/8/8/4K3 w - - 0 1", 49, 56, 12, "Q3k3/8/8/8/8/8/8/4K3 b - - 0 1"),
+("Black promotes to a rook", "4k3/8/8/8/8/8/7p/4K3 b - - 0 1", 15, 7, 9, "4k3/8/8/8/8/8/8/4K2r w - - 0 2"),
+("Promotion capture on h8 removes black's short right", "r3k2r/6P1/8/8/8/8/8/4K3 w kq - 0 1", 54, 63, 12, "r3k2Q/8/8/8/8/8/8/4K3 b q - 0 1"),
+            };
+            foreach (var c in handCases)
+            {
+                try
+                {
+                    var pos = TryLoad(c.fen, out string? e1);
+                    var expected = TryLoad(c.after, out string? e2);
+                    var reference = TryLoad(c.fen, out string? e3);
+                    if (pos == null || expected == null || reference == null) { Report(false, c.name, new[] { $"loader threw {e1 ?? e2 ?? e3}" }); continue; }
+                    pos.MakeMove((byte)c.from, (byte)c.to, (Globals.Flags)c.flag);
+                    var diffs = FullDifferences(pos, expected).Select(d => "made position vs loaded: " + d).ToList();
+                    string? board = BoardProblem(pos);
+                    if (board != null) diffs.Add(board);
+                    pos.UnmakeMove();
+                    diffs.AddRange(FullDifferences(pos, reference).Select(d => "after unmake: " + d));
+                    Report(diffs.Count == 0, c.name, diffs);
+                }
+                catch (Exception ex) { Report(false, c.name, new[] { $"THREW {ex.GetType().Name}: {ex.Message}" }); }
+            }
+            sb.AppendLine();
+
+            // ---------- Part 4: six moves made, then unmade one at a time ----------
+            sb.AppendLine("Part 4: a six-move line (1.e4 e5 2.Nf3 Nc6 3.Bc4 Nf6)");
+            try
+            {
+                var line = new (int from, int to, int flag)[] { (12, 28, 1), (52, 36, 1), (6, 21, 0), (57, 42, 0), (5, 26, 0), (62, 45, 0) };
+                string startFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+                string endFen = "r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4";
+                var pos = TryLoad(startFen, out string? e1)!;
+                var expectedEnd = TryLoad(endFen, out string? e2)!;
+                var fresh = TryLoad(startFen, out string? e3)!;
+                var keys = new List<ulong>();
+                var problems = new List<string>();
+                foreach (var mv in line)
+                {
+                    keys.Add(pos.Key);
+                    pos.MakeMove((byte)mv.from, (byte)mv.to, (Globals.Flags)mv.flag);
+                    string? board = BoardProblem(pos);
+                    if (board != null) problems.Add($"after {SquareName(mv.from)}{SquareName(mv.to)}: {board}");
+                }
+                problems.AddRange(FullDifferences(pos, expectedEnd).Select(d => "end position vs loaded: " + d));
+                for (int i = line.Length - 1; i >= 0; i--)
+                {
+                    pos.UnmakeMove();
+                    if (pos.Key != keys[i]) problems.Add($"after unmaking move {i + 1} the key is 0x{pos.Key:X16}, expected 0x{keys[i]:X16}");
+                }
+                problems.AddRange(FullDifferences(pos, fresh).Select(d => "back at the start: " + d));
+                Report(problems.Count == 0, "Six moves made, key matches the loaded end position, unmade back to the start", problems);
+            }
+            catch (Exception ex) { Report(false, "Six-move line", new[] { $"THREW {ex.GetType().Name}: {ex.Message}" }); }
+
+            // ---------- Part 5: the history counter returns to where it started ----------
+            // 5,000 make/unmake pairs. If unmake fails to step the counter back, the 2,048-entry history overflows.
+            try
+            {
+                var pos = TryLoad("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", out _)!;
+                var fresh = TryLoad("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", out _)!;
+                for (int i = 0; i < 5000; i++)
+                {
+                    pos.MakeMove(12, 28, (Globals.Flags)1);
+                    pos.UnmakeMove();
+                }
+                var diffs = FullDifferences(pos, fresh);
+                Report(diffs.Count == 0, "5,000 make/unmake pairs of e2e4 leave the position unchanged", diffs);
+            }
+            catch (Exception ex) { Report(false, "5,000 make/unmake pairs", new[] { $"THREW {ex.GetType().Name}: {ex.Message}" }); }
+
+            sb.Insert(0, $"{passed} of {total} make/unmake checks passed\n\n");
             return Content(sb.ToString(), "text/plain");
         }
     }
