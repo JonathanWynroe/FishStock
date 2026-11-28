@@ -238,9 +238,9 @@ namespace FishStock.Engine.Bitboards
             HalfMoveClock = move.OldHalfMoveClock;
             Key = move.OldKey;
         }
-        public UInt64[] Pinned(bool whiteToMove, int kingSquare)
+        public UInt64 Pinned(bool whiteToMove, int kingSquare)
         {
-            UInt64[] pinnedPieces = new UInt64[64];
+            UInt64 pinnedPieces = 0UL;
             UInt64 potentialPinners;
             //Find potential pinners utilising reverse lookups
             if (whiteToMove)
@@ -261,7 +261,7 @@ namespace FishStock.Engine.Bitboards
                 //if there's only 1 piece and the piece is of opposing colour, add it to the pinned pieces list
                 if (BitOperations.PopCount(potentialPinnedPiece) == 1 && (potentialPinnedPiece & (whiteToMove ? White : Black)) != 0UL)
                 {
-                    pinnedPieces[pinnerSquare] = potentialPinnedPiece;
+                    pinnedPieces |= potentialPinnedPiece;
                 }
                 potentialPinners &= potentialPinners - 1;
             }
@@ -355,7 +355,7 @@ namespace FishStock.Engine.Bitboards
                 EnPassant = 1UL << ((byte)(((parts[3][1]) - '1') * 8) + (parts[3][0] - 'a'));
             }
             if (parts.Length >= 5 && parts[4] != "-") HalfMoveClock = ushort.Parse(parts[4]);
-            if (parts.Length >= 6 && parts[4] != "-") FullMoves = ushort.Parse(parts[5]);
+            if (parts.Length >= 6 && parts[5] != "-") FullMoves = ushort.Parse(parts[5]);
             Key = ComputeKey();
         }
         public void ResetBoardState()
