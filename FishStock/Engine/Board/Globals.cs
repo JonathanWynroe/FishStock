@@ -14,7 +14,7 @@
         }
         public enum Flags : byte
         {
-            None = 0,
+            Quiet = 0,
             DoublePush = 1,
             ShortCastle = 2,
             LongCastle = 3,
@@ -29,7 +29,14 @@
             PromoteBishopCapture = 14,
             PromoteKnightCapture = 15
         }
-
+        public const UInt64 rank1 = 0x00000000000000FF;
+        public const UInt64 rank2 = 0x000000000000FF00;
+        public const UInt64 rank3 = 0x0000000000FF0000;
+        public const UInt64 rank4 = 0x00000000FF000000;
+        public const UInt64 rank5 = 0x000000FF00000000;
+        public const UInt64 rank6 = 0x0000FF0000000000;
+        public const UInt64 rank7 = 0x00FF000000000000;
+        public const UInt64 rank8 = 0xFF00000000000000;
         public const UInt64 aFile = 0x0101010101010101;
         public const UInt64 bFile = 0x0202020202020202;
         public const UInt64 cFile = 0x0404040404040404;
