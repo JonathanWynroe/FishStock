@@ -22,7 +22,10 @@ namespace FishStock.Engine.PerftTesting
         //Tests if move counts are correct
         public ulong Generate(int depth, int ply)
         {
-            //Base case
+            //nonbulk case
+            //if(depth == 0) return 1;
+            
+            //bulk case
             if (depth == 1) 
             {
                 //Create the final movelist
