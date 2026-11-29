@@ -10,6 +10,8 @@ using FishStock.Engine.PerftTesting;
 using Microsoft.AspNetCore.Mvc;
 using PieceType = FishStock.Engine.Board.Globals.PieceType;
 using Flags = FishStock.Engine.Board.Globals.Flags;
+using FishStock.Engine.Evaluation;
+using FishStock.Engine.Move_Selection;
 
 namespace FishStock.wwwroot.Controllers
 {
@@ -51,13 +53,15 @@ namespace FishStock.wwwroot.Controllers
             ("make", "Make / unmake"),
             ("perft", "Perft"),
             ("speed", "Speed"),
+                ("eval", "Eval"),
+                ("search", "Search"),
         };
 
         // ---------- The only route ----------
         [HttpGet]
         public IActionResult Get([FromQuery] string? fen = null, [FromQuery] string section = "position")
         {
-            InitialiseMoves.Initialise(); // safe to call again, it only runs once
+            //InitialiseMoves.Initialise(); // safe to call again, it only runs once
             string entered = (fen ?? "").Trim();
             Pieces? custom = null;
             string? fenError = null;
@@ -74,6 +78,8 @@ namespace FishStock.wwwroot.Controllers
                     case "make": MakeSection(r, custom, entered); break;
                     case "perft": PerftSection(r, custom, entered); break;
                     case "speed": SpeedSection(r); break;
+                    case "eval": EvalSection(r, custom); break;
+                    case "search": SearchSection(r, custom, entered); break;
                     default:
                         section = "position";
                         if (entered.Length > 0 && custom == null) r.Line("Fix the FEN above, or clear the box to use the starting position.");
@@ -201,7 +207,7 @@ namespace FishStock.wwwroot.Controllers
 
         // Expected[0] is the count at depth 1, Expected[1] at depth 2, and so on.
         private static readonly (string Note, string Fen, ulong[] Expected)[] PerftCases =
-        {
+                {
             ("CPW initial position", StartFen, new ulong[] { 20, 400, 8902, 197281 }),
             ("CPW position 2 (Kiwipete): castling, pins, many captures", Kiwipete, new ulong[] { 48, 2039, 97862 }),
             ("CPW position 3: rook pins, en passant, checks", Pos3, new ulong[] { 14, 191, 2812, 43238 }),
@@ -217,6 +223,132 @@ namespace FishStock.wwwroot.Controllers
             ("TalkChess: en passant by a pinned pawn on the diagonal", "2b1k3/8/8/5Pp1/8/7K/8/8 w - g6 0 1", new ulong[] { 4, 43, 280 }),
             ("Peter Ellis Jones gist (depth 1 = 9): pawn pinned on the c-file", "2r5/3pk3/8/2P5/8/2K5/8/8 w - - 5 4", new ulong[] { 9, 163, 1349 }),
             ("Rook pinned on the a-file: moves along the whole pin line, including capturing the pinner", "r6k/8/8/8/R7/8/8/K7 w - - 0 1", new ulong[] { 9, 101, 1304 }),
+            ("Extra perft case 1", "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", new ulong[] { 20, 400, 8902, 197281, 4865609, 119060324 }),
+            ("Extra perft case 2", "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1", new ulong[] { 48, 2039, 97862, 4085603, 193690690 }),
+            ("Extra perft case 3", "4k3/8/8/8/8/8/8/4K2R w K - 0 1", new ulong[] { 15, 66, 1197, 7059, 133987, 764643 }),
+            ("Extra perft case 4", "4k3/8/8/8/8/8/8/R3K3 w Q - 0 1", new ulong[] { 16, 71, 1287, 7626, 145232, 846648 }),
+            ("Extra perft case 5", "4k2r/8/8/8/8/8/8/4K3 w k - 0 1", new ulong[] { 5, 75, 459, 8290, 47635, 899442 }),
+            ("Extra perft case 6", "r3k3/8/8/8/8/8/8/4K3 w q - 0 1", new ulong[] { 5, 80, 493, 8897, 52710, 1001523 }),
+            ("Extra perft case 7", "4k3/8/8/8/8/8/8/R3K2R w KQ - 0 1", new ulong[] { 26, 112, 3189, 17945, 532933, 2788982 }),
+            ("Extra perft case 8", "r3k2r/8/8/8/8/8/8/4K3 w kq - 0 1", new ulong[] { 5, 130, 782, 22180, 118882, 3517770 }),
+            ("Extra perft case 9", "8/8/8/8/8/8/6k1/4K2R w K - 0 1", new ulong[] { 12, 38, 564, 2219, 37735, 185867 }),
+            ("Extra perft case 10", "8/8/8/8/8/8/1k6/R3K3 w Q - 0 1", new ulong[] { 15, 65, 1018, 4573, 80619, 413018 }),
+            ("Extra perft case 11", "4k2r/6K1/8/8/8/8/8/8 w k - 0 1", new ulong[] { 3, 32, 134, 2073, 10485, 179869 }),
+            ("Extra perft case 12", "r3k3/1K6/8/8/8/8/8/8 w q - 0 1", new ulong[] { 4, 49, 243, 3991, 20780, 367724 }),
+            ("Extra perft case 13", "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", new ulong[] { 26, 568, 13744, 314346, 7594526, 179862938 }),
+            ("Extra perft case 14", "r3k2r/8/8/8/8/8/8/1R2K2R w Kkq - 0 1", new ulong[] { 25, 567, 14095, 328965, 8153719, 195629489 }),
+            ("Extra perft case 15", "r3k2r/8/8/8/8/8/8/2R1K2R w Kkq - 0 1", new ulong[] { 25, 548, 13502, 312835, 7736373, 184411439 }),
+            ("Extra perft case 16", "r3k2r/8/8/8/8/8/8/R3K1R1 w Qkq - 0 1", new ulong[] { 25, 547, 13579, 316214, 7878456, 189224276 }),
+            ("Extra perft case 17", "1r2k2r/8/8/8/8/8/8/R3K2R w KQk - 0 1", new ulong[] { 26, 583, 14252, 334705, 8198901, 198328929 }),
+            ("Extra perft case 18", "2r1k2r/8/8/8/8/8/8/R3K2R w KQk - 0 1", new ulong[] { 25, 560, 13592, 317324, 7710115, 185959088 }),
+            ("Extra perft case 19", "r3k1r1/8/8/8/8/8/8/R3K2R w KQq - 0 1", new ulong[] { 25, 560, 13607, 320792, 7848606, 190755813 }),
+            ("Extra perft case 20", "4k3/8/8/8/8/8/8/4K2R b K - 0 1", new ulong[] { 5, 75, 459, 8290, 47635, 899442 }),
+            ("Extra perft case 21", "4k3/8/8/8/8/8/8/R3K3 b Q - 0 1", new ulong[] { 5, 80, 493, 8897, 52710, 1001523 }),
+            ("Extra perft case 22", "4k2r/8/8/8/8/8/8/4K3 b k - 0 1", new ulong[] { 15, 66, 1197, 7059, 133987, 764643 }),
+            ("Extra perft case 23", "r3k3/8/8/8/8/8/8/4K3 b q - 0 1", new ulong[] { 16, 71, 1287, 7626, 145232, 846648 }),
+            ("Extra perft case 24", "4k3/8/8/8/8/8/8/R3K2R b KQ - 0 1", new ulong[] { 5, 130, 782, 22180, 118882, 3517770 }),
+            ("Extra perft case 25", "r3k2r/8/8/8/8/8/8/4K3 b kq - 0 1", new ulong[] { 26, 112, 3189, 17945, 532933, 2788982 }),
+            ("Extra perft case 26", "8/8/8/8/8/8/6k1/4K2R b K - 0 1", new ulong[] { 3, 32, 134, 2073, 10485, 179869 }),
+            ("Extra perft case 27", "8/8/8/8/8/8/1k6/R3K3 b Q - 0 1", new ulong[] { 4, 49, 243, 3991, 20780, 367724 }),
+            ("Extra perft case 28", "4k2r/6K1/8/8/8/8/8/8 b k - 0 1", new ulong[] { 12, 38, 564, 2219, 37735, 185867 }),
+            ("Extra perft case 29", "r3k3/1K6/8/8/8/8/8/8 b q - 0 1", new ulong[] { 15, 65, 1018, 4573, 80619, 413018 }),
+            ("Extra perft case 30", "r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 0 1", new ulong[] { 26, 568, 13744, 314346, 7594526, 179862938 }),
+            ("Extra perft case 31", "r3k2r/8/8/8/8/8/8/1R2K2R b Kkq - 0 1", new ulong[] { 26, 583, 14252, 334705, 8198901, 198328929 }),
+            ("Extra perft case 32", "r3k2r/8/8/8/8/8/8/2R1K2R b Kkq - 0 1", new ulong[] { 25, 560, 13592, 317324, 7710115, 185959088 }),
+            ("Extra perft case 33", "r3k2r/8/8/8/8/8/8/R3K1R1 b Qkq - 0 1", new ulong[] { 25, 560, 13607, 320792, 7848606, 190755813 }),
+            ("Extra perft case 34", "1r2k2r/8/8/8/8/8/8/R3K2R b KQk - 0 1", new ulong[] { 25, 567, 14095, 328965, 8153719, 195629489 }),
+            ("Extra perft case 35", "2r1k2r/8/8/8/8/8/8/R3K2R b KQk - 0 1", new ulong[] { 25, 548, 13502, 312835, 7736373, 184411439 }),
+            ("Extra perft case 36", "r3k1r1/8/8/8/8/8/8/R3K2R b KQq - 0 1", new ulong[] { 25, 547, 13579, 316214, 7878456, 189224276 }),
+            ("Extra perft case 37", "8/1n4N1/2k5/8/8/5K2/1N4n1/8 w - - 0 1", new ulong[] { 14, 195, 2760, 38675, 570726, 8107539 }),
+            ("Extra perft case 38", "8/1k6/8/5N2/8/4n3/8/2K5 w - - 0 1", new ulong[] { 11, 156, 1636, 20534, 223507, 2594412 }),
+            ("Extra perft case 39", "8/8/4k3/3Nn3/3nN3/4K3/8/8 w - - 0 1", new ulong[] { 19, 289, 4442, 73584, 1198299, 19870403 }),
+            ("Extra perft case 40", "K7/8/2n5/1n6/8/8/8/k6N w - - 0 1", new ulong[] { 3, 51, 345, 5301, 38348, 588695 }),
+            ("Extra perft case 41", "k7/8/2N5/1N6/8/8/8/K6n w - - 0 1", new ulong[] { 17, 54, 835, 5910, 92250, 688780 }),
+            ("Extra perft case 42", "8/1n4N1/2k5/8/8/5K2/1N4n1/8 b - - 0 1", new ulong[] { 15, 193, 2816, 40039, 582642, 8503277 }),
+            ("Extra perft case 43", "8/1k6/8/5N2/8/4n3/8/2K5 b - - 0 1", new ulong[] { 16, 180, 2290, 24640, 288141, 3147566 }),
+            ("Extra perft case 44", "8/8/3K4/3Nn3/3nN3/4k3/8/8 b - - 0 1", new ulong[] { 4, 68, 1118, 16199, 281190, 4405103 }),
+            ("Extra perft case 45", "K7/8/2n5/1n6/8/8/8/k6N b - - 0 1", new ulong[] { 17, 54, 835, 5910, 92250, 688780 }),
+            ("Extra perft case 46", "k7/8/2N5/1N6/8/8/8/K6n b - - 0 1", new ulong[] { 3, 51, 345, 5301, 38348, 588695 }),
+            ("Extra perft case 47", "B6b/8/8/8/2K5/4k3/8/b6B w - - 0 1", new ulong[] { 17, 278, 4607, 76778, 1320507, 22823890 }),
+            ("Extra perft case 48", "8/8/1B6/7b/7k/8/2B1b3/7K w - - 0 1", new ulong[] { 21, 316, 5744, 93338, 1713368, 28861171 }),
+            ("Extra perft case 49", "k7/B7/1B6/1B6/8/8/8/K6b w - - 0 1", new ulong[] { 21, 144, 3242, 32955, 787524, 7881673 }),
+            ("Extra perft case 50", "K7/b7/1b6/1b6/8/8/8/k6B w - - 0 1", new ulong[] { 7, 143, 1416, 31787, 310862, 7382896 }),
+            ("Extra perft case 51", "B6b/8/8/8/2K5/5k2/8/b6B b - - 0 1", new ulong[] { 6, 106, 1829, 31151, 530585, 9250746 }),
+            ("Extra perft case 52", "8/8/1B6/7b/7k/8/2B1b3/7K b - - 0 1", new ulong[] { 17, 309, 5133, 93603, 1591064, 29027891 }),
+            ("Extra perft case 53", "k7/B7/1B6/1B6/8/8/8/K6b b - - 0 1", new ulong[] { 7, 143, 1416, 31787, 310862, 7382896 }),
+            ("Extra perft case 54", "K7/b7/1b6/1b6/8/8/8/k6B b - - 0 1", new ulong[] { 21, 144, 3242, 32955, 787524, 7881673 }),
+            ("Extra perft case 55", "7k/RR6/8/8/8/8/rr6/7K w - - 0 1", new ulong[] { 19, 275, 5300, 104342, 2161211, 44956585 }),
+            ("Extra perft case 56", "R6r/8/8/2K5/5k2/8/8/r6R w - - 0 1", new ulong[] { 36, 1027, 29215, 771461, 20506480, 525169084 }),
+            ("Extra perft case 57", "7k/RR6/8/8/8/8/rr6/7K b - - 0 1", new ulong[] { 19, 275, 5300, 104342, 2161211, 44956585 }),
+            ("Extra perft case 58", "R6r/8/8/2K5/5k2/8/8/r6R b - - 0 1", new ulong[] { 36, 1027, 29227, 771368, 20521342, 524966748 }),
+            ("Extra perft case 59", "6kq/8/8/8/8/8/8/7K w - - 0 1", new ulong[] { 2, 36, 143, 3637, 14893, 391507 }),
+            ("Extra perft case 60", "6KQ/8/8/8/8/8/8/7k b - - 0 1", new ulong[] { 2, 36, 143, 3637, 14893, 391507 }),
+            ("Extra perft case 61", "K7/8/8/3Q4/4q3/8/8/7k w - - 0 1", new ulong[] { 6, 35, 495, 8349, 166741, 3370175 }),
+            ("Extra perft case 62", "6qk/8/8/8/8/8/8/7K b - - 0 1", new ulong[] { 22, 43, 1015, 4167, 105749, 419369 }),
+            ("Extra perft case 63", "6KQ/8/8/8/8/8/8/7k b - - 0 1", new ulong[] { 2, 36, 143, 3637, 14893, 391507 }),
+            ("Extra perft case 64", "K7/8/8/3Q4/4q3/8/8/7k b - - 0 1", new ulong[] { 6, 35, 495, 8349, 166741, 3370175 }),
+            ("Extra perft case 65", "8/8/8/8/8/K7/P7/k7 w - - 0 1", new ulong[] { 3, 7, 43, 199, 1347, 6249 }),
+            ("Extra perft case 66", "8/8/8/8/8/7K/7P/7k w - - 0 1", new ulong[] { 3, 7, 43, 199, 1347, 6249 }),
+            ("Extra perft case 67", "K7/p7/k7/8/8/8/8/8 w - - 0 1", new ulong[] { 1, 3, 12, 80, 342, 2343 }),
+            ("Extra perft case 68", "7K/7p/7k/8/8/8/8/8 w - - 0 1", new ulong[] { 1, 3, 12, 80, 342, 2343 }),
+            ("Extra perft case 69", "8/2k1p3/3pP3/3P2K1/8/8/8/8 w - - 0 1", new ulong[] { 7, 35, 210, 1091, 7028, 34834 }),
+            ("Extra perft case 70", "8/8/8/8/8/K7/P7/k7 b - - 0 1", new ulong[] { 1, 3, 12, 80, 342, 2343 }),
+            ("Extra perft case 71", "8/8/8/8/8/7K/7P/7k b - - 0 1", new ulong[] { 1, 3, 12, 80, 342, 2343 }),
+            ("Extra perft case 72", "K7/p7/k7/8/8/8/8/8 b - - 0 1", new ulong[] { 3, 7, 43, 199, 1347, 6249 }),
+            ("Extra perft case 73", "7K/7p/7k/8/8/8/8/8 b - - 0 1", new ulong[] { 3, 7, 43, 199, 1347, 6249 }),
+            ("Extra perft case 74", "8/2k1p3/3pP3/3P2K1/8/8/8/8 b - - 0 1", new ulong[] { 5, 35, 182, 1091, 5408, 34822 }),
+            ("Extra perft case 75", "8/8/8/8/8/4k3/4P3/4K3 w - - 0 1", new ulong[] { 2, 8, 44, 282, 1814, 11848 }),
+            ("Extra perft case 76", "4k3/4p3/4K3/8/8/8/8/8 b - - 0 1", new ulong[] { 2, 8, 44, 282, 1814, 11848 }),
+            ("Extra perft case 77", "8/8/7k/7p/7P/7K/8/8 w - - 0 1", new ulong[] { 3, 9, 57, 360, 1969, 10724 }),
+            ("Extra perft case 78", "8/8/k7/p7/P7/K7/8/8 w - - 0 1", new ulong[] { 3, 9, 57, 360, 1969, 10724 }),
+            ("Extra perft case 79", "8/8/3k4/3p4/3P4/3K4/8/8 w - - 0 1", new ulong[] { 5, 25, 180, 1294, 8296, 53138 }),
+            ("Extra perft case 80", "8/3k4/3p4/8/3P4/3K4/8/8 w - - 0 1", new ulong[] { 8, 61, 483, 3213, 23599, 157093 }),
+            ("Extra perft case 81", "8/8/3k4/3p4/8/3P4/3K4/8 w - - 0 1", new ulong[] { 8, 61, 411, 3213, 21637, 158065 }),
+            ("Extra perft case 82", "k7/8/3p4/8/3P4/8/8/7K w - - 0 1", new ulong[] { 4, 15, 90, 534, 3450, 20960 }),
+            ("Extra perft case 83", "8/8/7k/7p/7P/7K/8/8 b - - 0 1", new ulong[] { 3, 9, 57, 360, 1969, 10724 }),
+            ("Extra perft case 84", "8/8/k7/p7/P7/K7/8/8 b - - 0 1", new ulong[] { 3, 9, 57, 360, 1969, 10724 }),
+            ("Extra perft case 85", "8/8/3k4/3p4/3P4/3K4/8/8 b - - 0 1", new ulong[] { 5, 25, 180, 1294, 8296, 53138 }),
+            ("Extra perft case 86", "8/3k4/3p4/8/3P4/3K4/8/8 b - - 0 1", new ulong[] { 8, 61, 411, 3213, 21637, 158065 }),
+            ("Extra perft case 87", "8/8/3k4/3p4/8/3P4/3K4/8 b - - 0 1", new ulong[] { 8, 61, 483, 3213, 23599, 157093 }),
+            ("Extra perft case 88", "k7/8/3p4/8/3P4/8/8/7K b - - 0 1", new ulong[] { 4, 15, 89, 537, 3309, 21104 }),
+            ("Extra perft case 89", "7k/3p4/8/8/3P4/8/8/K7 w - - 0 1", new ulong[] { 4, 19, 117, 720, 4661, 32191 }),
+            ("Extra perft case 90", "7k/8/8/3p4/8/8/3P4/K7 w - - 0 1", new ulong[] { 5, 19, 116, 716, 4786, 30980 }),
+            ("Extra perft case 91", "k7/8/8/7p/6P1/8/8/K7 w - - 0 1", new ulong[] { 5, 22, 139, 877, 6112, 41874 }),
+            ("Extra perft case 92", "k7/8/7p/8/8/6P1/8/K7 w - - 0 1", new ulong[] { 4, 16, 101, 637, 4354, 29679 }),
+            ("Extra perft case 93", "k7/8/8/6p1/7P/8/8/K7 w - - 0 1", new ulong[] { 5, 22, 139, 877, 6112, 41874 }),
+            ("Extra perft case 94", "k7/8/6p1/8/8/7P/8/K7 w - - 0 1", new ulong[] { 4, 16, 101, 637, 4354, 29679 }),
+            ("Extra perft case 95", "k7/8/8/3p4/4p3/8/8/7K w - - 0 1", new ulong[] { 3, 15, 84, 573, 3013, 22886 }),
+            ("Extra perft case 96", "k7/8/3p4/8/8/4P3/8/7K w - - 0 1", new ulong[] { 4, 16, 101, 637, 4271, 28662 }),
+            ("Extra perft case 97", "7k/3p4/8/8/3P4/8/8/K7 b - - 0 1", new ulong[] { 5, 19, 117, 720, 5014, 32167 }),
+            ("Extra perft case 98", "7k/8/8/3p4/8/8/3P4/K7 b - - 0 1", new ulong[] { 4, 19, 117, 712, 4658, 30749 }),
+            ("Extra perft case 99", "k7/8/8/7p/6P1/8/8/K7 b - - 0 1", new ulong[] { 5, 22, 139, 877, 6112, 41874 }),
+            ("Extra perft case 100", "k7/8/7p/8/8/6P1/8/K7 b - - 0 1", new ulong[] { 4, 16, 101, 637, 4354, 29679 }),
+            ("Extra perft case 101", "k7/8/8/6p1/7P/8/8/K7 b - - 0 1", new ulong[] { 5, 22, 139, 877, 6112, 41874 }),
+            ("Extra perft case 102", "k7/8/6p1/8/8/7P/8/K7 b - - 0 1", new ulong[] { 4, 16, 101, 637, 4354, 29679 }),
+            ("Extra perft case 103", "k7/8/8/3p4/4p3/8/8/7K b - - 0 1", new ulong[] { 5, 15, 102, 569, 4337, 22579 }),
+            ("Extra perft case 104", "k7/8/3p4/8/8/4P3/8/7K b - - 0 1", new ulong[] { 4, 16, 101, 637, 4271, 28662 }),
+            ("Extra perft case 105", "7k/8/8/p7/1P6/8/8/7K w - - 0 1", new ulong[] { 5, 22, 139, 877, 6112, 41874 }),
+            ("Extra perft case 106", "7k/8/p7/8/8/1P6/8/7K w - - 0 1", new ulong[] { 4, 16, 101, 637, 4354, 29679 }),
+            ("Extra perft case 107", "7k/8/8/1p6/P7/8/8/7K w - - 0 1", new ulong[] { 5, 22, 139, 877, 6112, 41874 }),
+            ("Extra perft case 108", "7k/8/1p6/8/8/P7/8/7K w - - 0 1", new ulong[] { 4, 16, 101, 637, 4354, 29679 }),
+            ("Extra perft case 109", "k7/7p/8/8/8/8/6P1/K7 w - - 0 1", new ulong[] { 5, 25, 161, 1035, 7574, 55338 }),
+            ("Extra perft case 110", "k7/6p1/8/8/8/8/7P/K7 w - - 0 1", new ulong[] { 5, 25, 161, 1035, 7574, 55338 }),
+            ("Extra perft case 111", "3k4/3pp3/8/8/8/8/3PP3/3K4 w - - 0 1", new ulong[] { 7, 49, 378, 2902, 24122, 199002 }),
+            ("Extra perft case 112", "7k/8/8/p7/1P6/8/8/7K b - - 0 1", new ulong[] { 5, 22, 139, 877, 6112, 41874 }),
+            ("Extra perft case 113", "7k/8/p7/8/8/1P6/8/7K b - - 0 1", new ulong[] { 4, 16, 101, 637, 4354, 29679 }),
+            ("Extra perft case 114", "7k/8/8/1p6/P7/8/8/7K b - - 0 1", new ulong[] { 5, 22, 139, 877, 6112, 41874 }),
+            ("Extra perft case 115", "7k/8/1p6/8/8/P7/8/7K b - - 0 1", new ulong[] { 4, 16, 101, 637, 4354, 29679 }),
+            ("Extra perft case 116", "k7/7p/8/8/8/8/6P1/K7 b - - 0 1", new ulong[] { 5, 25, 161, 1035, 7574, 55338 }),
+            ("Extra perft case 117", "k7/6p1/8/8/8/8/7P/K7 b - - 0 1", new ulong[] { 5, 25, 161, 1035, 7574, 55338 }),
+            ("Extra perft case 118", "3k4/3pp3/8/8/8/8/3PP3/3K4 b - - 0 1", new ulong[] { 7, 49, 378, 2902, 24122, 199002 }),
+            ("Extra perft case 119", "8/Pk6/8/8/8/8/6Kp/8 w - - 0 1", new ulong[] { 11, 97, 887, 8048, 90606, 1030499 }),
+            ("Extra perft case 120", "n1n5/1Pk5/8/8/8/8/5Kp1/5N1N w - - 0 1", new ulong[] { 24, 421, 7421, 124608, 2193768, 37665329 }),
+            ("Extra perft case 121", "8/PPPk4/8/8/8/8/4Kppp/8 w - - 0 1", new ulong[] { 18, 270, 4699, 79355, 1533145, 28859283 }),
+            ("Extra perft case 122", "n1n5/PPPk4/8/8/8/8/4Kppp/5N1N w - - 0 1", new ulong[] { 24, 496, 9483, 182838, 3605103, 71179139 }),
+            ("Extra perft case 123", "8/Pk6/8/8/8/8/6Kp/8 b - - 0 1", new ulong[] { 11, 97, 887, 8048, 90606, 1030499 }),
+            ("Extra perft case 124", "n1n5/1Pk5/8/8/8/8/5Kp1/5N1N b - - 0 1", new ulong[] { 24, 421, 7421, 124608, 2193768, 37665329 }),
+            ("Extra perft case 125", "8/PPPk4/8/8/8/8/4Kppp/8 b - - 0 1", new ulong[] { 18, 270, 4699, 79355, 1533145, 28859283 }),
+            ("Extra perft case 126", "n1n5/PPPk4/8/8/8/8/4Kppp/5N1N b - - 0 1", new ulong[] { 24, 496, 9483, 182838, 3605103, 71179139 }),
         };
 
         private static void PerftSection(Report r, Pieces? custom, string entered)
@@ -268,8 +400,8 @@ namespace FishStock.wwwroot.Controllers
         // =====================================================================
         private static readonly (string Note, string Fen, int Depth, ulong Expected)[] SpeedCases =
         {
-            ("CPW initial position, depth 5", StartFen, 5, 4865609),
-            ("CPW position 2 (Kiwipete), depth 4", Kiwipete, 4, 4085603),
+            ("CPW initial position, depth 6", StartFen, 6, 119060324),
+            ("CPW position 2 (Kiwipete), depth 5", Kiwipete, 5, 193690690),
         };
 
         private static void SpeedSection(Report r)
@@ -317,7 +449,212 @@ namespace FishStock.wwwroot.Controllers
             ("Only the moving side's king is removed: the black king still blocks the a8 rook", "r3k3/8/8/8/8/8/8/4K3 w - - 0 1", true, "h8", true, false),
             ("Control for the case above: the a8 rook does attack d8", "r3k3/8/8/8/8/8/8/4K3 w - - 0 1", true, "d8", true, true),
         };
+        // =====================================================================
+        // Section: eval (Evalutation.Evaluate), score from the side to move's view in the network's raw units.
+        // Expected values worked out by hand from PieceSquareTables and confirmed with an independent script.
+        // =====================================================================
+        private static readonly (string Note, string Fen, int Expected)[] EvalCases =
+        {
+            ("Kings only on e1 and e8: the two king terms cancel", "4k3/8/8/8/8/8/8/4K3 w - - 0 1", 0),
+            ("White pawn on a7: 324 + 506, kings cancel", "4k3/P7/8/8/8/8/8/4K3 w - - 0 1", 830),
+            ("Same board, black to move: the sign flips", "4k3/P7/8/8/8/8/8/4K3 b - - 0 1", -830),
+            ("Black pawn on a2, black to move: tests the square XOR 56 mirror", "4k3/8/8/8/8/8/p7/4K3 b - - 0 1", 830),
+            ("White queen on d1: 1845 - 201", "4k3/8/8/8/8/8/8/3QK3 w - - 0 1", 1644),
+            ("White king g1 (+109) against black king e8 (+50): king table orientation", "4k3/8/8/8/8/8/8/6K1 w - - 0 1", 59),
+            ("Start position, white to move: symmetric, so 0", StartFen, 0),
+            ("Start position, black to move", "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1", 0),
+            ("CPW position 4, white to move", Pos4, 67),
+            ("CPW position 4 colour-swapped, black to move: same score as the original", Pos4Mirrored, 67),
+        };
 
+        private static void EvalSection(Report r, Pieces? custom)
+        {
+            var evaluator = new Evalutation();
+            if (custom != null)
+            {
+                r.Heading("Your FEN");
+                r.Line($"Score for the side to move: {evaluator.Evaluate(custom)}");
+            }
+            r.Heading("Hand-computed positions");
+            foreach (var (note, fen, expected) in EvalCases)
+            {
+                r.Test($"{note}: expected {expected}", () =>
+                {
+                    int got = evaluator.Evaluate(Load(fen));
+                    return got == expected ? new List<string>() : new List<string> { $"returned {got}" };
+                });
+            }
+            r.Heading("Reuse");
+            r.Test("One object evaluating Kiwipete first, then a kings-only position, gives 0 (no totals left over)", () =>
+            {
+                var reused = new Evalutation();
+                reused.Evaluate(Load(Kiwipete));
+                int got = reused.Evaluate(Load("4k3/8/8/8/8/8/8/4K3 w - - 0 1"));
+                return got == 0 ? new List<string>() : new List<string> { $"returned {got}, expected 0" };
+            });
+        }
+        // =====================================================================
+        // Section: search (MoveSelection.RootMove / AlphaBeta), fixed depth, no quiescence.
+        // Expected scores and best moves came from an independent plain-minimax script (no pruning, no engine code)
+        // that uses the same piece-square tables and the same mate/stalemate rules. Moves are from-to only.
+        // =====================================================================
+        private static readonly (string Note, string Fen, int Depth, int Expected, string[] Moves)[] SearchCases =
+        {
+            ("Back-rank mate in 1: a1a8 is the only mating move", "6k1/5ppp/8/8/8/8/8/R3K3 w - - 0 1", 2, 99999, new[] { "a1a8" }),
+            ("Same position one ply deeper: the mate score does not change", "6k1/5ppp/8/8/8/8/8/R3K3 w - - 0 1", 3, 99999, new[] { "a1a8" }),
+            ("Scholar's mate: h5f7 is the only mating move", "r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4", 2, 99999, new[] { "h5f7" }),
+            ("Scholar's mate, depth 3", "r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4", 3, 99999, new[] { "h5f7" }),
+            ("Stalemate: no moves and score 0 (not a win, not a loss)", "7k/5Q2/6K1/8/8/8/8/8 b - - 0 1", 2, 0, Array.Empty<string>()),
+            ("Start position depth 1", StartFen, 1, 257, new[] { "b1c3" }),
+            ("Start position depth 2", StartFen, 2, 0, new[] { "b1c3" }),
+            ("Start position depth 3 (b1c3 and g1f3 tie)", StartFen, 3, 253, new[] { "b1c3", "g1f3" }),
+            ("Start position depth 4 (b1c3 and g1f3 tie)", StartFen, 4, 0, new[] { "b1c3", "g1f3" }),
+            ("Kiwipete depth 1: the queen takes on f6", Kiwipete, 1, 1444, new[] { "f3f6" }),
+            ("Kiwipete depth 2", Kiwipete, 2, -157, new[] { "e2a6" }),
+            ("Kiwipete depth 3", Kiwipete, 3, 1278, new[] { "e2a6" }),
+            ("CPW position 3 depth 3", Pos3, 3, 395, new[] { "b4f4" }),
+            ("CPW position 4 depth 3", Pos4, 3, -287, new[] { "c4c5" }),
+            ("CPW position 4 mirrored, black to move: same score as the original", Pos4Mirrored, 3, -287, new[] { "c5c4" }),
+            ("CPW position 5 depth 3: promotes on c8 (queen and rook tie)", Pos5, 3, 1642, new[] { "d7c8" }),
+            ("CPW position 6 depth 3", Pos6, 3, 555, new[] { "c3d5" }),
+                 ("50-move rule: a rook move makes the clock 100 (a draw, 0), so a pawn move is best", "4k3/8/8/8/8/8/P7/4K2R w - - 99 80", 2, 1628, new[] { "a2a4" }),
+            ("50-move rule, depth 3", "4k3/8/8/8/8/8/P7/4K2R w - - 99 80", 3, 2072, new[] { "a2a4" }),
+            ("Checkmate on the 100th half-move still counts as mate, not a draw", "6k1/5ppp/8/8/8/8/8/R3K3 w - - 99 80", 2, 99999, new[] { "a1a8" }),
+        };
+
+        // Plain negamax with no pruning, using the page's own generator. Alpha-beta must return exactly the same score.
+        private static int PlainNegamax(Pieces pos, Evalutation evaluator, int depth, int ply)
+        {
+            if (depth == 0) return evaluator.Evaluate(pos);
+            var moves = Generate(pos).Moves;
+            if (moves.Count == 0)
+                return Legal.GenerateCheckMask(pos.WhiteToMove, pos) == ulong.MaxValue ? 0 : ply - PieceSquareTables.MateScore;
+            int best = -1000000;
+            foreach (var m in moves)
+            {
+                Make(pos, m);
+                best = Math.Max(best, -PlainNegamax(pos, evaluator, depth - 1, ply + 1));
+                pos.UnmakeMove();
+            }
+            return best;
+        }
+
+        private static readonly (string Note, string Fen, int MaxDepth)[] PruningCases =
+        {
+            ("Start position", StartFen, 4),
+            ("Kiwipete", Kiwipete, 3),
+            ("CPW position 3", Pos3, 3),
+            ("En passant for white", EnPassantWhite, 3),
+            ("CPW position 4", Pos4, 3),
+            ("CPW position 4 mirrored", Pos4Mirrored, 3),
+            ("CPW position 5", Pos5, 3),
+            ("CPW position 6", Pos6, 3),
+            ("Both sides can castle", CastleBoth, 3),
+        };
+
+        private static void SearchSection(Report r, Pieces? custom, string entered)
+        {
+            if (custom != null)
+            {
+                r.Heading("Your FEN");
+                for (int d = 1; d <= 4; d++)
+                {
+                    var search = new MoveSelection { Position = Load(entered) };
+                    var (score, move) = search.RootMove(d);
+                    r.Line($"depth {d}: score {score}, best move {(move.HasValue ? MoveLabel(move.Value) : "none")}");
+                }
+            }
+            r.Heading("Hand-picked positions (scores from the independent script)");
+            foreach (var (note, fen, depth, expected, moves) in SearchCases)
+            {
+                r.Test($"{note}: depth {depth}, expected {expected}", () =>
+                {
+                    var problems = new List<string>();
+                    var pos = Load(fen);
+                    var search = new MoveSelection { Position = pos };
+                    var (score, move) = search.RootMove(depth);
+                    if (score != expected) problems.Add($"score {score}, expected {expected}");
+                    if (moves.Length == 0)
+                    {
+                        if (move.HasValue) problems.Add($"expected no move, got {MoveName(move.Value)}");
+                    }
+                    else if (!move.HasValue) problems.Add("no move returned");
+                    else if (!moves.Contains(MoveName(move.Value))) problems.Add($"best move {MoveName(move.Value)}, expected one of {string.Join(" ", moves)}");
+                    problems.AddRange(Differences(pos, Load(fen)).Select(d => "after search: " + d));
+                    return problems;
+                });
+            }
+            r.Heading("Iterative deepening gives the same answer as a fixed-depth search (no time limit)");
+            foreach (var (note, fen, depth, expected, moves) in SearchCases)
+            {
+                r.Test($"{note}: iterative deepening to depth {depth}", () =>
+                {
+                    var problems = new List<string>();
+                    var pos = Load(fen);
+                    var (score, move) = new MoveSelection { Position = pos }.IterativeDeepening(depth, 0);
+                    if (score != expected) problems.Add($"score {score}, expected {expected}");
+                    if (moves.Length == 0)
+                    {
+                        if (move.HasValue) problems.Add($"expected no move, got {MoveName(move.Value)}");
+                    }
+                    else if (!move.HasValue) problems.Add("no move returned");
+                    else if (!moves.Contains(MoveName(move.Value))) problems.Add($"best move {MoveName(move.Value)}, expected one of {string.Join(" ", moves)}");
+                    problems.AddRange(Differences(pos, Load(fen)).Select(d => "after search: " + d));
+                    return problems;
+                });
+            }
+            r.Test("Time limit: Kiwipete to depth 8 with 200 ms stops in time, returns a legal move and restores the position", () =>
+            {
+                var problems = new List<string>();
+                var pos = Load(Kiwipete);
+                var timer = Stopwatch.StartNew();
+                var (score, move) = new MoveSelection { Position = pos }.IterativeDeepening(8, 200);
+                timer.Stop();
+                if (timer.ElapsedMilliseconds > 1000) problems.Add($"took {timer.ElapsedMilliseconds} ms for a 200 ms limit");
+                if (!move.HasValue) problems.Add("no move returned");
+                else if (!Generate(Load(Kiwipete)).Moves.Any(m => m.From == move.Value.From && m.To == move.Value.To && m.Flag == move.Value.Flag))
+                    problems.Add($"{MoveName(move.Value)} is not a legal move in this position");
+                problems.AddRange(Differences(pos, Load(Kiwipete)).Select(d => "after the abort: " + d));
+                return problems;
+            });
+            r.Test("Repetition: after 1.Nf3 Nf6 2.Ng1, Ng8 repeats the start position and scores 0", () =>
+            {
+                var problems = new List<string>();
+                var pos = Load("rnb1kbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
+                Make(pos, Sq("g1"), Sq("f3"), Flags.Quiet);
+                Make(pos, Sq("g8"), Sq("f6"), Flags.Quiet);
+                Make(pos, Sq("f3"), Sq("g1"), Flags.Quiet);
+                foreach (int depth in new[] { 2, 3 })
+                {
+                    var (score, move) = new MoveSelection { Position = pos }.RootMove(depth);
+                    if (score != 0) problems.Add($"depth {depth}: score {score}, expected 0");
+                    if (!move.HasValue || MoveName(move.Value) != "f6g8")
+                        problems.Add($"depth {depth}: best move {(move.HasValue ? MoveName(move.Value) : "none")}, expected f6g8");
+                }
+                return problems;
+            });
+            r.Heading("Alpha-beta against plain negamax (same score at every depth, and the position is restored)");
+            foreach (var (note, fen, maxDepth) in PruningCases)
+            {
+                r.Test($"{note}: depths 1 to {maxDepth}", () =>
+                {
+                    var problems = new List<string>();
+                    var evaluator = new Evalutation();
+                    for (int d = 1; d <= maxDepth; d++)
+                    {
+                        int plain = PlainNegamax(Load(fen), evaluator, d, 0);
+                        var pos = Load(fen);
+                        var search = new MoveSelection { Position = pos };
+                        int rootScore = search.RootMove(d).Item1;
+                        int fullWindow = search.AlphaBeta(-1000000, 1000000, d, 0);
+                        if (rootScore != plain) problems.Add($"depth {d}: RootMove {rootScore}, plain negamax {plain}");
+                        if (fullWindow != plain) problems.Add($"depth {d}: AlphaBeta {fullWindow}, plain negamax {plain}");
+                        problems.AddRange(Differences(pos, Load(fen)).Select(x => $"depth {d} after search: " + x));
+                    }
+                    return problems;
+                });
+            }
+        }
         private static readonly string[] AttackReferenceFens = { Kiwipete, Pos3, Pos5 };
 
         private static void AttackSection(Report r, Pieces? custom, string entered)
