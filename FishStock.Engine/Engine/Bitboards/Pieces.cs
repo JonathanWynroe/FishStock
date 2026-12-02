@@ -381,8 +381,9 @@ namespace FishStock.Engine.Bitboards
             EnPassant = 0UL;
             Key = 0UL;
             Array.Fill(PieceList, value: PieceType.Empty);
+            CurrentHistoryIndex = 0;
         }
-        //A method used to check if my generated keys are correct, semi-useful but not necessary
+        //A method used to generate keys from a FEN position or check generated keys for correctness
         public ulong ComputeKey()
         {
             ulong computedKey = 0UL;

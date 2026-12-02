@@ -1,5 +1,6 @@
 ﻿namespace FishStock.Engine.Bitboards
 {
+    //A class that contains the 64 magic numbers (one for each square) for both the rooks and bishops (queen reuses both)
     public class MagicNumbers
     {
         public static readonly UInt64[] RookMagic = {      

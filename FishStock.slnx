@@ -1,3 +1,5 @@
 <Solution>
+  <Project Path="FishStock.Engine/FishStock.Engine.csproj" Id="31e16d21-8959-4b9c-8041-f031b0894a0a" />
+  <Project Path="FishStock.Uci/FishStock.Uci.csproj" Id="d0fe4d16-ff3c-4418-869d-47947a73b58e" />
   <Project Path="FishStock/FishStock.csproj" />
 </Solution>

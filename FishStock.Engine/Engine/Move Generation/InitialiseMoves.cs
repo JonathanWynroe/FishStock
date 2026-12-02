@@ -67,7 +67,7 @@ namespace FishStock.Engine.Move_Generation
 
         public static UInt64 Between(int a, int b) => _between[(a * 64) + b];
         public static ulong Line(int i, int j) => _lines[(i * 64) + j];
-
+        //Create lines for all possible moves between a piece and a king in check
         public static UInt64 BetweenSquares(int attacker, int blocker)
         {
             if (attacker == blocker) return 0UL;
@@ -88,6 +88,7 @@ namespace FishStock.Engine.Move_Generation
 
             return 0UL;
         }
+        //Create lines for all possible movement lines of a pinned piece given a blocker arrangement
         public static ulong Lines(int sqFrom, int sqTo)
         {
             if (sqFrom == sqTo) return 0UL;
