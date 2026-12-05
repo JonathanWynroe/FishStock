@@ -6,6 +6,7 @@ using FishStock.Pages.Shared;
 
 namespace FishStock.wwwroot.Controllers
 {
+    
     [Route("api/[controller]")]
     [ApiController]
     public class GameStateController : ControllerBase
@@ -140,6 +141,8 @@ namespace FishStock.wwwroot.Controllers
             {
                 return BadRequest();
             }
+            
         }
     }
 }
+

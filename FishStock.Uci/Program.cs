@@ -4,73 +4,89 @@ using FishStock.Engine.Board;
 using FishStock.Engine.Move_Generation;
 using FishStock.Engine.Move_Selection;
 using FishStock.Engine.Moves;
-using System.ComponentModel.Design;
+using System.Diagnostics;
 using static FishStock.Engine.Board.Globals;
 
+InitialiseMoves.Initialise();
 MoveSelection moveSelector = new();
+if (args.Length > 0)
+{
+    if (args[0] == "bench")
+    {
+        Stopwatch timer = new Stopwatch();
+        timer = Stopwatch.StartNew();
+        long totalNodes = moveSelector.Bench(5);
+        timer.Stop();
+        Console.WriteLine($"{totalNodes} nodes {(totalNodes * 1000) / timer.ElapsedMilliseconds} nps");
+        return;
+    }
+}
 while (true)
 {
-    TextWriter commandErrorWriter = Console.Error;
+TextWriter commandErrorWriter = Console.Error;
     MoveList listOfMoves = new();
     LegalMoves legalMoves = new();
-    InitialiseMoves.Initialise();
     string? input = Console.ReadLine();
     if(input == null) return;
     input = input.Trim();
     string[] parts = input.Split(' ');
     string command = parts[0];
+    int moveIndex = -1;
     int wtime = 10000, btime = 10000, winc = 100, binc = 100, movesToGo, moveTime = 0, depth = 64, nodes, mate;
 
     switch (command)
     {
-        case "uci": Console.WriteLine("id name FishStock\nid author Bob Dover\nuciok"); break;
+        case "uci": Console.WriteLine("id name FishStock\nid author Bob Dover\nuciok\notpion name Threads type spin default 1 min 1 max 1\noption name Hash type spin default 16 min 1 max 1024"); break;
         case "isready": Console.WriteLine("readyok"); break;
         case "ucinewgame": moveSelector.Position.FENLoader("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"); break;
         case "quit": return;
         case "position":
             if (parts.Length > 1)
             {
+                moveIndex = Array.IndexOf(parts, "moves");
                 if (parts[1] == "startpos") moveSelector.Position.FENLoader("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
-                else if (parts[1] == "fen") moveSelector.Position.FENLoader($"{string.Join(' ',parts[2..7])}");
+                else if (parts[1] == "fen") moveSelector.Position.FENLoader($"{string.Join(' ',parts[2..(moveIndex == -1 ? parts.Length: moveIndex)])}");
                 else commandErrorWriter.WriteLine("Invalid position input");
             }
-            if (parts.Length > 8)
+            if (moveIndex != -1)
             {
-                if (parts[8] == "moves")
+                for (int i = moveIndex + 1; i < parts.Length; i++) //Loop through all the moves from input
                 {
-                    for (int i = 9; i < parts.Length; i++) //Loop through all the moves from input
+                    legalMoves.CreateNewMoveList(moveSelector.Position.WhiteToMove, moveSelector.Position, listOfMoves);
+                    bool whiteToMove = moveSelector.Position.WhiteToMove;
+                    byte fromSquare = (byte)(((parts[i][1] - '1') * 8) + (parts[i][0] - 'a'));
+                    byte toSquare = (byte)(((parts[i][3] - '1') * 8) + (parts[i][2] - 'a'));
+                    bool promotion = parts[i].Length > 4;
+                    bool foundMove = false;
+                    Flags specificPromotionFlag = Flags.Quiet;
+
+                    if (promotion)
                     {
-                        legalMoves.CreateNewMoveList(moveSelector.Position.WhiteToMove, moveSelector.Position, listOfMoves);
-                        bool whiteToMove = moveSelector.Position.WhiteToMove;
-                        byte fromSquare = (byte)(((parts[i][1] - '1') * 8) + (parts[i][0] - 'a'));
-                        byte toSquare = (byte)(((parts[i][3] - '1') * 8) + (parts[i][2] - 'a'));
-                        bool promotion = parts[i].Length > 4;
-                        bool foundMove = false;
-                        Globals.Flags specificPromotionFlag = Globals.Flags.Quiet;
-
-                        if (promotion)
+                        switch (parts[i][4])
                         {
-                            switch (parts[i][4])
-                            {
-                                case 'q': specificPromotionFlag = Globals.Flags.PromoteQueen; break;
-                                case 'r': specificPromotionFlag = Globals.Flags.PromoteRook; break;
-                                case 'b': specificPromotionFlag = Globals.Flags.PromoteBishop; break;
-                                case 'n': specificPromotionFlag = Globals.Flags.PromoteKnight; break;
-                            }
+                            case 'q': specificPromotionFlag = Flags.PromoteQueen; break;
+                            case 'r': specificPromotionFlag = Flags.PromoteRook; break;
+                            case 'b': specificPromotionFlag = Flags.PromoteBishop; break;
+                            case 'n': specificPromotionFlag = Flags.PromoteKnight; break;
                         }
-
-                        for (int j = 0; j < listOfMoves.LegalMovesCount; j++) //Loop through all legal moves in the position
-                        {
-                            //Compare if move description matches legalMoves[j] and is the correct turn to make the move and add the correct flag
-                            if (listOfMoves.AllMoves[j].From == fromSquare && listOfMoves.AllMoves[j].To == toSquare && ((1UL << fromSquare) & (whiteToMove ? moveSelector.Position.White: moveSelector.Position.Black)) != 0UL)
-                            {
-                                moveSelector.Position.MakeMove(fromSquare, toSquare, promotion ? specificPromotionFlag : (Globals.Flags)listOfMoves.AllMoves[j].Flag);
-                                foundMove = true;
-                            }
-                        }
-                        if (!foundMove) commandErrorWriter.WriteLine("No legal moves found for the given input");
-                        whiteToMove = !whiteToMove;
                     }
+
+                    for (int j = 0; j < listOfMoves.LegalMovesCount; j++) //Loop through all legal moves in the position
+                    {
+                        //Compare if move description matches legalMoves[j] and is the correct turn to make the move and add the correct flag
+                        bool correctMove = listOfMoves.AllMoves[j].From == fromSquare && listOfMoves.AllMoves[j].To == toSquare;
+                        bool correctColourMoving = ((1UL << fromSquare) & (whiteToMove ? moveSelector.Position.White : moveSelector.Position.Black)) != 0UL;
+                        if (correctMove && correctColourMoving)
+                        {
+                            Move m = listOfMoves.AllMoves[j];
+                            Flags flag = promotion ? (Flags)((int)specificPromotionFlag + (m.IsCapture ? 4 : 0)) : (Flags)m.Flag;
+                            moveSelector.Position.MakeMove(fromSquare, toSquare, flag);
+                            foundMove = true;
+                            break;
+                        }
+                    }
+                    if (!foundMove) commandErrorWriter.WriteLine("No legal moves found for the given input");
+                    whiteToMove = !whiteToMove;
                 }
             }
             break;
@@ -97,7 +113,13 @@ while (true)
                 }
             }
             if (depth != 64) moveTime = 10000000;
-            Move? bestMove = moveSelector.IterativeDeepening(depth, moveTime <= 0 ? (moveSelector.Position.WhiteToMove ? (wtime/30) + winc : (btime/30) + binc) : moveTime).Item2;
+            bool white = moveSelector.Position.WhiteToMove;
+            int myTime = white ? wtime : btime;
+            int myInc = white ? winc : binc;
+            int budget = moveTime > 0 ? moveTime : myTime / 30 + myInc * 3 / 4;
+            if (moveTime <= 0) budget = Math.Min(budget, myTime / 2);   // never spend more than half the clock
+            budget = Math.Max(budget, 1); // 0 means "no limit" in IterativeDeepening
+            Move? bestMove = moveSelector.IterativeDeepening(depth, budget).Item2;
             if (bestMove == null) Console.WriteLine("bestmove 0000");
             else {
                 string promotionLetter = "";
@@ -115,7 +137,17 @@ while (true)
                         case Flags.PromoteKnightCapture: promotionLetter = "n"; break;
                     }
                 }
-                Console.WriteLine($"{(char)('a' + (bestMove.Value.From % 8))}{(bestMove.Value.From / 8) + 1}{(char)('a' + (bestMove.Value.To % 8))}{(bestMove.Value.To / 8) + 1}{promotionLetter}");
+                Console.WriteLine($"bestmove {(char)('a' + (bestMove.Value.From % 8))}{(bestMove.Value.From / 8) + 1}{(char)('a' + (bestMove.Value.To % 8))}{(bestMove.Value.To / 8) + 1}{promotionLetter}");
+            }
+            break;
+        case "setoption":
+            if(parts.Length > 2)
+            {
+                switch (parts[2])
+                {
+                    case "Threads":break;
+                    case "Hash": break;
+                }
             }
             break;
         default: commandErrorWriter.WriteLine("Invalid UCI input"); break;
