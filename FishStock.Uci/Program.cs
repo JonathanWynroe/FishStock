@@ -36,7 +36,7 @@ TextWriter commandErrorWriter = Console.Error;
 
     switch (command)
     {
-        case "uci": Console.WriteLine("id name FishStock\nid author Bob Dover\nuciok\notpion name Threads type spin default 1 min 1 max 1\noption name Hash type spin default 16 min 1 max 1024"); break;
+        case "uci": Console.WriteLine("id name FishStock\nid author Bob Dover\noption name Threads type spin default 1 min 1 max 1\noption name Hash type spin default 16 min 1 max 1024\nuciok"); break;
         case "isready": Console.WriteLine("readyok"); break;
         case "ucinewgame": moveSelector.Position.FENLoader("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"); break;
         case "quit": return;
