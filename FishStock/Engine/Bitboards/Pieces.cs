@@ -1,14 +1,29 @@
 ﻿using FishStock.Engine.Board;
 using FishStock.Engine.Move_Generation;
 using System.Numerics;
+using static FishStock.Engine.Board.Globals;
 
 namespace FishStock.Engine.Bitboards
 {
     public class Pieces
     {
-        public bool WhiteToMove = true;
-        public ushort halfMoveClock = 0;
-        public ushort fullMoves = 1;
+        public struct Undo
+        {
+            public PieceType CapturedPiece { get; set; }
+            public byte OldCastlingRights { get; set; }
+            public ulong OldEnPassant { get; set; }
+            public ushort OldHalfMoveClock { get; set; }
+            public ulong OldKey { get; set; }
+            public byte From { get; set; }
+            public byte To { get; set; }
+            public Flags Flag { get; set; }
+        }
+        public Undo[] History = new Undo[2048];
+        public ushort CurrentHistoryIndex = 0;
+        public byte[] CastlingMaskTable { get; private set; }
+        public bool WhiteToMove = true; //true = white, flase = black
+        public ushort HalfMoveClock = 0;
+        public ushort FullMoves = 1;
         public ulong Key { get; private set; }
         public UInt64 WhiteRooks { get; private set; }
         public UInt64 WhiteKnights { get; private set; }
@@ -27,61 +42,206 @@ namespace FishStock.Engine.Bitboards
         public UInt64 Black { get; private set; }
         public UInt64 All { get; private set; }
         public byte CastlingRights = 15; // bit 0 = white short, bit 1 = white long, bit 2 = black short, bit 3 = black long.
-        public byte[] PieceList { get; private set; }
-        public Pieces(){
-            PieceList = new byte[64];
-            Array.Fill(PieceList, value: (byte)6); // Fill with Globals.PieceType "empty" values
-        }
-        public void PutPiece(bool isWhite, Globals.PieceType type, ulong bit)
+        public PieceType[] PieceList { get; private set; }
+        public Pieces()
         {
-            switch (isWhite, type)
+            PieceList = new PieceType[64];
+            Array.Fill(PieceList, value: PieceType.Empty); // Fill with Globals.PieceType "empty" values
+            CastlingMaskTable = new byte[64];
+            Array.Fill(CastlingMaskTable, value: (byte)15);
+            CastlingMaskTable[4] = 12;
+            CastlingMaskTable[0] = 13;
+            CastlingMaskTable[7] = 14;
+            CastlingMaskTable[60] = 3;
+            CastlingMaskTable[56] = 7;
+            CastlingMaskTable[63] = 11;
+        }
+        public void PutPiece(bool whitePiece, PieceType type, ulong bit)
+        {
+            switch (whitePiece, type)
             {
-                case (true, Globals.PieceType.Pawn):  WhitePawns |= bit; break;
-                case (true, Globals.PieceType.Knight): WhiteKnights |= bit; break;
-                case (true, Globals.PieceType.Bishop): WhiteBishops |= bit; break;
-                case (true, Globals.PieceType.Rook):WhiteRooks |= bit; break;
-                case (true, Globals.PieceType.Queen): WhiteQueens |= bit; break;
-                case (true, Globals.PieceType.King): WhiteKing |= bit; break;
-                case (false, Globals.PieceType.Pawn): BlackPawns |= bit; break;
-                case (false, Globals.PieceType.Knight): BlackKnights |= bit; break;
-                case (false, Globals.PieceType.Bishop): BlackBishops |= bit; break;
-                case (false, Globals.PieceType.Rook):BlackRooks |= bit; break;
-                case (false, Globals.PieceType.Queen):BlackQueens |= bit; break;
-                case (false, Globals.PieceType.King): BlackKing |= bit; break;
-                default: throw new ArgumentException($"Unknown piece {isWhite} {type}");
+                case (true, PieceType.Pawn): WhitePawns |= bit; break;
+                case (true, PieceType.Knight): WhiteKnights |= bit; break;
+                case (true, PieceType.Bishop): WhiteBishops |= bit; break;
+                case (true, PieceType.Rook): WhiteRooks |= bit; break;
+                case (true, PieceType.Queen): WhiteQueens |= bit; break;
+                case (true, PieceType.King): WhiteKing |= bit; break;
+                case (false, PieceType.Pawn): BlackPawns |= bit; break;
+                case (false, PieceType.Knight): BlackKnights |= bit; break;
+                case (false, PieceType.Bishop): BlackBishops |= bit; break;
+                case (false, PieceType.Rook): BlackRooks |= bit; break;
+                case (false, PieceType.Queen): BlackQueens |= bit; break;
+                case (false, PieceType.King): BlackKing |= bit; break;
+                default: throw new ArgumentException($"Unknown piece {whitePiece} {type}");
             }
-            if (isWhite) White |= bit;
+            if (whitePiece) White |= bit;
             else Black |= bit;
             All |= bit;
-            PieceList[BitOperations.TrailingZeroCount(bit)] = (byte)type;
-            Key ^= ZobristRandoms.PieceKey(isWhite, type, BitOperations.TrailingZeroCount(bit));
+            PieceList[BitOperations.TrailingZeroCount(bit)] = type;
+            Key ^= ZobristRandoms.PieceKey(whitePiece, type, BitOperations.TrailingZeroCount(bit));
         }
-        public void RemovePiece(bool isWhite, Globals.PieceType type, ulong bit)
+        public void RemovePiece(bool whitePiece, PieceType type, ulong bit)
         {
-            switch (isWhite, type)
+            switch (whitePiece, type)
             {
-                case (true, Globals.PieceType.Pawn): WhitePawns &= ~bit; White &= ~bit; break;
-                case (true, Globals.PieceType.Rook): WhiteRooks &= ~bit; White &= ~bit; break;
-                case (true, Globals.PieceType.Knight): WhiteKnights &= ~bit; White &= ~bit; break;
-                case (true, Globals.PieceType.Bishop): WhiteBishops &= ~bit; White &= ~bit; break;
-                case (true, Globals.PieceType.Queen): WhiteQueens &= ~bit; White &= ~bit; break;
-                case (true, Globals.PieceType.King): WhiteKing &= ~bit; White &= ~bit; break;
-                case (false, Globals.PieceType.Pawn): BlackPawns &= ~bit; Black &= ~bit; break;
-                case (false, Globals.PieceType.Rook): BlackRooks &= ~bit; Black &= ~bit; break;
-                case (false, Globals.PieceType.Knight): BlackKnights &= ~bit; Black &= ~bit; break;
-                case (false, Globals.PieceType.Bishop): BlackBishops &= ~bit; Black &= ~bit; break;
-                case (false, Globals.PieceType.Queen): BlackQueens &= ~bit; Black &= ~bit; break;
-                case (false, Globals.PieceType.King): BlackKing &= ~bit; Black &= ~bit; break;
-                default: throw new ArgumentException($"Unknown piece {isWhite} {type}");
+                case (true, PieceType.Pawn): WhitePawns &= ~bit; White &= ~bit; break;
+                case (true, PieceType.Rook): WhiteRooks &= ~bit; White &= ~bit; break;
+                case (true, PieceType.Knight): WhiteKnights &= ~bit; White &= ~bit; break;
+                case (true, PieceType.Bishop): WhiteBishops &= ~bit; White &= ~bit; break;
+                case (true, PieceType.Queen): WhiteQueens &= ~bit; White &= ~bit; break;
+                case (true, PieceType.King): WhiteKing &= ~bit; White &= ~bit; break;
+                case (false, PieceType.Pawn): BlackPawns &= ~bit; Black &= ~bit; break;
+                case (false, PieceType.Rook): BlackRooks &= ~bit; Black &= ~bit; break;
+                case (false, PieceType.Knight): BlackKnights &= ~bit; Black &= ~bit; break;
+                case (false, PieceType.Bishop): BlackBishops &= ~bit; Black &= ~bit; break;
+                case (false, PieceType.Queen): BlackQueens &= ~bit; Black &= ~bit; break;
+                case (false, PieceType.King): BlackKing &= ~bit; Black &= ~bit; break;
+                default: throw new ArgumentException($"Unknown piece {whitePiece} {type}");
             }
-            PieceList[BitOperations.TrailingZeroCount(bit)] = 6;
+            PieceList[BitOperations.TrailingZeroCount(bit)] = PieceType.Empty;
             All &= ~bit;
-            Key ^= ZobristRandoms.PieceKey(isWhite, type, BitOperations.TrailingZeroCount(bit));
+            Key ^= ZobristRandoms.PieceKey(whitePiece, type, BitOperations.TrailingZeroCount(bit));
+        }
+        public void MakeMove(byte from, byte to, Flags flag)
+        {
+            //WhiteToMove determines if we're working with white's pieces or blacks: true = white, false = black
+            
+            Undo tempMove = new();
+            PieceType movingPiece = PieceList[from];
+
+            //Setup temporary state
+            tempMove.CapturedPiece = PieceList[to];
+            tempMove.OldCastlingRights = CastlingRights;
+            tempMove.OldEnPassant = EnPassant;
+            tempMove.OldHalfMoveClock = HalfMoveClock;
+            tempMove.OldKey = Key;
+            tempMove.From = from;
+            tempMove.To = to;
+            tempMove.Flag = flag;
+            HalfMoveClock++;
+            bool isCapture = tempMove.CapturedPiece != PieceType.Empty;
+
+            //If PieceList[to] is not an empty piece, the move is a capture
+            //Remove captured piece
+            if (isCapture) RemovePiece(!WhiteToMove, tempMove.CapturedPiece, 1UL << to);
+            //Update moved piece's position
+            RemovePiece(WhiteToMove, movingPiece, 1UL << from);
+            if (movingPiece == PieceType.Pawn && flag >= Flags.PromoteQueen)
+            {
+                switch (flag)
+                {
+                    case Flags.PromoteBishop: PutPiece(WhiteToMove, PieceType.Bishop, 1UL << to); break;
+                    case Flags.PromoteBishopCapture: PutPiece(WhiteToMove, PieceType.Bishop, 1UL << to); break;
+                    case Flags.PromoteRook: PutPiece(WhiteToMove, PieceType.Rook, 1UL << to); break;
+                    case Flags.PromoteRookCapture: PutPiece(WhiteToMove, PieceType.Rook, 1UL << to); break;
+                    case Flags.PromoteQueen: PutPiece(WhiteToMove, PieceType.Queen, 1UL << to); break;
+                    case Flags.PromoteQueenCapture: PutPiece(WhiteToMove, PieceType.Queen, 1UL << to); break;
+                    case Flags.PromoteKnight: PutPiece(WhiteToMove, PieceType.Knight, 1UL << to); break;
+                    case Flags.PromoteKnightCapture: PutPiece(WhiteToMove, PieceType.Knight, 1UL << to); break;
+                }
+            }
+            else
+            {
+                PutPiece(WhiteToMove, movingPiece, 1UL << to);
+            }
+            //Update castling rights and update the key
+            CastlingRights &= (byte)(CastlingMaskTable[from] & CastlingMaskTable[to]);
+            if (CastlingRights != tempMove.OldCastlingRights)
+            {
+                Key ^= ZobristRandoms.CastlingKey(tempMove.OldCastlingRights);
+                Key ^= ZobristRandoms.CastlingKey(CastlingRights);
+            }
+            if (flag == Flags.ShortCastle)
+            {
+                RemovePiece(WhiteToMove, PieceType.Rook, 1UL << (to + 1));
+                PutPiece(WhiteToMove, PieceType.Rook, 1UL << (to - 1));
+            }
+            if (flag == Flags.LongCastle)
+            {
+                RemovePiece(WhiteToMove, PieceType.Rook, 1UL << (to - 2));
+                PutPiece(WhiteToMove, PieceType.Rook, 1UL << (to + 1));
+            }
+            //Update enpassant square and key
+            if (tempMove.OldEnPassant != 0UL) Key ^= ZobristRandoms.EnPassantKey(tempMove.OldEnPassant);
+            if (flag == Flags.DoublePush)
+            {
+                EnPassant = 1UL << ((to + from) / 2);
+                Key ^= ZobristRandoms.EnPassantKey(1UL << ((to + from) / 2));
+            }
+            else
+            {
+                EnPassant = 0UL;
+            }
+            //Remove the piece that has been en passanted.
+            if (flag == Flags.EnPassant) RemovePiece(!WhiteToMove, PieceType.Pawn, WhiteToMove ? 1UL << (to - 8) : 1UL << (to + 8));
+
+            //If a move has been made to reset the number of moves to a draw counter, reset it
+            if (movingPiece == PieceType.Pawn || isCapture) HalfMoveClock = 0;
+
+            if (!WhiteToMove) FullMoves++;
+            //Flip the side to move and update the key
+            WhiteToMove = !WhiteToMove;
+            Key ^= ZobristRandoms.BlackToMove;
+
+            History[CurrentHistoryIndex] = tempMove;
+            CurrentHistoryIndex++;
+        }
+        public void UnmakeMove()
+        {
+            WhiteToMove = !WhiteToMove;
+            CurrentHistoryIndex--; // Go back a move
+            Undo move = History[CurrentHistoryIndex]; // Load move
+            //If there's a promotion flag, just take the piece as a pawn and not the promoted piece.
+            PieceType movingPiece = move.Flag >= Flags.PromoteQueen ? PieceType.Pawn : (PieceType)PieceList[move.To];
+            bool isCapture = move.CapturedPiece != PieceType.Empty;
+
+            //Update moved piece's position
+            RemovePiece(WhiteToMove, movingPiece, 1UL << move.To);
+            PutPiece(WhiteToMove, movingPiece, 1UL << move.From);
+
+            //Replace captured piece
+            if (isCapture) PutPiece(!WhiteToMove, move.CapturedPiece, 1UL << move.To);
+
+            if (!WhiteToMove) FullMoves--;
+
+            //Reverse the special moves
+            if (movingPiece == PieceType.Pawn && move.Flag >= Flags.PromoteQueen)
+            {
+                switch (move.Flag)
+                {
+                    case Flags.PromoteBishop: RemovePiece(WhiteToMove, PieceType.Bishop, 1UL << move.To); break;
+                    case Flags.PromoteBishopCapture: RemovePiece(WhiteToMove, PieceType.Bishop, 1UL << move.To); break;
+                    case Flags.PromoteRook: RemovePiece(WhiteToMove, PieceType.Rook, 1UL << move.To); break;
+                    case Flags.PromoteRookCapture: RemovePiece(WhiteToMove, PieceType.Rook, 1UL << move.To); break;
+                    case Flags.PromoteQueen: RemovePiece(WhiteToMove, PieceType.Queen, 1UL << move.To); break;
+                    case Flags.PromoteQueenCapture: RemovePiece(WhiteToMove, PieceType.Queen, 1UL << move.To); break;
+                    case Flags.PromoteKnight: RemovePiece(WhiteToMove, PieceType.Knight, 1UL << move.To); break;
+                    case Flags.PromoteKnightCapture: RemovePiece(WhiteToMove, PieceType.Knight, 1UL << move.To); break;
+                }
+                if (move.Flag >= Flags.PromoteQueenCapture) PutPiece(!WhiteToMove, move.CapturedPiece, 1UL << move.To);
+            }
+            if (move.Flag == Flags.LongCastle)
+            {
+                RemovePiece(WhiteToMove, PieceType.Rook, 1UL << (move.To + 1));
+                PutPiece(WhiteToMove, PieceType.Rook, 1UL << (move.To - 2));
+            }
+            if (move.Flag == Flags.ShortCastle)
+            {
+                RemovePiece(WhiteToMove, PieceType.Rook, 1UL << (move.To - 1));
+                PutPiece(WhiteToMove, PieceType.Rook, 1UL << (move.To + 1));
+            }
+            if (move.Flag == Flags.EnPassant) PutPiece(!WhiteToMove, PieceType.Pawn, WhiteToMove ? 1UL << (move.To - 8) : 1UL << (move.To + 8));
+
+            //Revert any gamestate values
+            CastlingRights = move.OldCastlingRights;
+            EnPassant = move.OldEnPassant;
+            HalfMoveClock = move.OldHalfMoveClock;
+            Key = move.OldKey;
         }
         public UInt64[] Pinned(bool whiteToMove, int kingSquare)
         {
             UInt64[] pinnedPieces = new UInt64[64];
-            UInt64 potentialPinners = 0UL;
+            UInt64 potentialPinners;
             //Find potential pinners utilising reverse lookups
             if (whiteToMove)
             {
@@ -110,6 +270,7 @@ namespace FishStock.Engine.Bitboards
         public void CreateEnPassant(UInt64 vulnerablePawnSquare, bool pawnIsWhite)
         {
             //EnPassant field stores the attacked square during an en passant capture
+            //vulnerablePawnSquare stores the square that the attacking pawn can move to after a Flag.DoublePush
             if (pawnIsWhite) EnPassant = vulnerablePawnSquare >> 8;
             else EnPassant = vulnerablePawnSquare << 8;
         }
@@ -138,12 +299,12 @@ namespace FishStock.Engine.Bitboards
                 {
                     switch (c)
                     {
-                        case 'P': WhitePawns |= 1UL << square; PieceList[square] = (byte)Globals.PieceType.Pawn; file++; break;
-                        case 'N': WhiteKnights |= 1UL << square; PieceList[square] = (byte)Globals.PieceType.Knight; file++; break;
-                        case 'B': WhiteBishops |= 1UL << square; PieceList[square] = (byte)Globals.PieceType.Bishop; file++; break;
-                        case 'R': WhiteRooks |= 1UL << square; PieceList[square] = (byte)Globals.PieceType.Rook; file++; break;
-                        case 'Q': WhiteQueens |= 1UL << square; PieceList[square] = (byte)Globals.PieceType.Queen; file++; break;
-                        case 'K': WhiteKing |= 1UL << square; PieceList[square] = (byte)Globals.PieceType.King; file++; break;
+                        case 'P': WhitePawns |= 1UL << square; PieceList[square] = PieceType.Pawn; file++; break;
+                        case 'N': WhiteKnights |= 1UL << square; PieceList[square] = PieceType.Knight; file++; break;
+                        case 'B': WhiteBishops |= 1UL << square; PieceList[square] = PieceType.Bishop; file++; break;
+                        case 'R': WhiteRooks |= 1UL << square; PieceList[square] = PieceType.Rook; file++; break;
+                        case 'Q': WhiteQueens |= 1UL << square; PieceList[square] = PieceType.Queen; file++; break;
+                        case 'K': WhiteKing |= 1UL << square; PieceList[square] = PieceType.King; file++; break;
                         default: throw new InvalidDataException($"Unrecognised FEN character '{c}'");
                     }
                     White |= 1UL << square;
@@ -153,12 +314,12 @@ namespace FishStock.Engine.Bitboards
                 {
                     switch (c)
                     {
-                        case 'p': BlackPawns |= 1UL << square; PieceList[square] = (byte)Globals.PieceType.Pawn; file++; break;
-                        case 'n': BlackKnights |= 1UL << square; PieceList[square] = (byte)Globals.PieceType.Knight; file++; break;
-                        case 'b': BlackBishops |= 1UL << square; PieceList[square] = (byte)Globals.PieceType.Bishop; file++; break;
-                        case 'r': BlackRooks |= 1UL << square; PieceList[square] = (byte)Globals.PieceType.Rook; file++; break;
-                        case 'q': BlackQueens |= 1UL << square; PieceList[square] = (byte)Globals.PieceType.Queen; file++; break;
-                        case 'k': BlackKing |= 1UL << square; PieceList[square] = (byte)Globals.PieceType.King; file++; break;
+                        case 'p': BlackPawns |= 1UL << square; PieceList[square] = PieceType.Pawn; file++; break;
+                        case 'n': BlackKnights |= 1UL << square; PieceList[square] = PieceType.Knight; file++; break;
+                        case 'b': BlackBishops |= 1UL << square; PieceList[square] = PieceType.Bishop; file++; break;
+                        case 'r': BlackRooks |= 1UL << square; PieceList[square] = PieceType.Rook; file++; break;
+                        case 'q': BlackQueens |= 1UL << square; PieceList[square] = PieceType.Queen; file++; break;
+                        case 'k': BlackKing |= 1UL << square; PieceList[square] = PieceType.King; file++; break;
                         default: throw new InvalidDataException($"Unrecognised FEN character '{c}'");
                     }
                     Black |= 1UL << square;
@@ -166,7 +327,7 @@ namespace FishStock.Engine.Bitboards
                 }
                 square = (rank * 8) + file;
             }
-            if (file != 8 ) throw new InvalidDataException("Wrong amount of squares");
+            if (file != 8) throw new InvalidDataException("Wrong amount of squares");
             if (rank != 0) throw new InvalidDataException("Too little ranks");
             if (BitOperations.PopCount(WhiteKing) != 1 || BitOperations.PopCount(BlackKing) != 1)
             {
@@ -188,19 +349,20 @@ namespace FishStock.Engine.Bitboards
 
             if (parts.Length >= 4 && parts[3] != "-")
             {
+                //Split up the En passant and validate each character
                 if (parts[3].Length != 2 || parts[3][0] < 'a' || parts[3][0] > 'h' || parts[3][1] != (WhiteToMove ? '6' : '3'))
                     throw new InvalidDataException("Enpassant square is non-valid");
                 EnPassant = 1UL << ((byte)(((parts[3][1]) - '1') * 8) + (parts[3][0] - 'a'));
             }
-            if (parts.Length >= 5 && parts[4] != "-") halfMoveClock = ushort.Parse(parts[4]);
-            if (parts.Length >= 6 && parts[4] != "-") fullMoves = ushort.Parse(parts[5]);
+            if (parts.Length >= 5 && parts[4] != "-") HalfMoveClock = ushort.Parse(parts[4]);
+            if (parts.Length >= 6 && parts[4] != "-") FullMoves = ushort.Parse(parts[5]);
             Key = ComputeKey();
         }
         public void ResetBoardState()
         {
             All = 0UL;
-            halfMoveClock = 0;
-            fullMoves = 1;
+            HalfMoveClock = 0;
+            FullMoves = 1;
             White = 0UL;
             WhiteBishops = 0UL;
             WhiteKing = 0UL;
@@ -218,20 +380,20 @@ namespace FishStock.Engine.Bitboards
             CastlingRights = 0;
             EnPassant = 0UL;
             Key = 0UL;
-            Array.Fill(PieceList, value: (byte)6);
+            Array.Fill(PieceList, value: PieceType.Empty);
         }
-        
+        //A method used to check if my generated keys are correct, semi-useful but not necessary
         public ulong ComputeKey()
         {
             ulong computedKey = 0UL;
             for (int square = 0; square < 64; square++)
             {
-                if (PieceList[square] != 6) 
-                    computedKey ^= ZobristRandoms.PieceKey((White & 1UL << square) != 0UL, (Globals.PieceType)PieceList[square], square);
+                if (PieceList[square] != PieceType.Empty)
+                    computedKey ^= ZobristRandoms.PieceKey((White & 1UL << square) != 0UL, PieceList[square], square);
             }
             computedKey ^= ZobristRandoms.CastlingKey(CastlingRights);
             computedKey ^= ZobristRandoms.EnPassantKey(EnPassant);
-            if(!WhiteToMove) computedKey ^= ZobristRandoms.BlackToMove;
+            if (!WhiteToMove) computedKey ^= ZobristRandoms.BlackToMove;
             return computedKey;
         }
     }
