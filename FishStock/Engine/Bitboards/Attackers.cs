@@ -54,14 +54,12 @@ namespace FishStock.Engine.Bitboards
             int square = (row * 8) + col;
             switch (type)
             {
-                //Stupid logic - fix please
                 case "rook": Overlapping ^= kingSquare & InitialiseMoves.Rook(square, blockers); break;
                 case "knight": Overlapping ^= kingSquare & InitialiseMoves.Knight(square); break;
                 case "bishop": Overlapping ^= kingSquare & InitialiseMoves.Bishop(square, blockers); break;
                 case "queen": Overlapping ^= kingSquare & InitialiseMoves.Queen(square, blockers); break;
                 case "pawn": Overlapping ^= kingSquare & (pieceColour == "white" ? InitialiseMoves.WhitePawn(square) : InitialiseMoves.BlackPawn(square)); break;
-            }
-            
+            }         
         }
 
     }

@@ -28,7 +28,8 @@ namespace FishStock.wwwroot.Controllers
 
             var position = new Pieces();
             var attackedSquares = new Attackers();
-            bool inCheck;
+            bool whiteInCheck;
+            bool blackInCheck;
             bool doubleCheck;
             bool areKingsTouching;
             foreach (var p in state.Pieces)
@@ -39,28 +40,29 @@ namespace FishStock.wwwroot.Controllers
             {
                 if (p.Colour == "white")
                 {
-                    attackedSquares.CreateWhite(p.CurrentRow, p.CurrentCol, p.Type, position.AllPieces);
-                    attackedSquares.DoubleCheck(p.CurrentRow, p.CurrentCol, p.Type, position.AllPieces, position.BlackKing, "white");
+                    attackedSquares.CreateWhite(p.CurrentRow, p.CurrentCol, p.Type, position.All);
+                    attackedSquares.DoubleCheck(p.CurrentRow, p.CurrentCol, p.Type, position.All, position.BlackKing, "white");
                 }
                 else
                 {
-                    attackedSquares.CreateBlack(p.CurrentRow, p.CurrentCol, p.Type, position.AllPieces);
-                    attackedSquares.DoubleCheck(p.CurrentRow, p.CurrentCol, p.Type, position.AllPieces, position.WhiteKing, "black");
+                    attackedSquares.CreateBlack(p.CurrentRow, p.CurrentCol, p.Type, position.All);
+                    attackedSquares.DoubleCheck(p.CurrentRow, p.CurrentCol, p.Type, position.All, position.WhiteKing, "black");
                 }
             }
             position.ChangeSideToMove(state.SideToMove);
 
-            inCheck = state.SideToMove == "white" ? 
-                (attackedSquares.Black & position.WhiteKing) != 0UL : 
-                (attackedSquares.White & position.BlackKing) != 0UL;
+            whiteInCheck = (attackedSquares.Black & position.WhiteKing) != 0UL;
 
-            doubleCheck = inCheck && (state.SideToMove == "white" ?
-                (position.WhiteKing & attackedSquares.Overlapping) == 0UL :
-                (position.BlackKing & attackedSquares.Overlapping) == 0UL);
+            blackInCheck = (attackedSquares.White & position.BlackKing) != 0UL;
+            //This logic works as max checking pieces are two so an empty XOR board of
+            //all possible attackers and an inCheck king will always be in double check
+            doubleCheck = state.SideToMove == "white" ?
+                ((position.WhiteKing & attackedSquares.Overlapping) == 0UL) && whiteInCheck:
+                ((position.BlackKing & attackedSquares.Overlapping) == 0UL) && blackInCheck;
 
             areKingsTouching = (attackedSquares.BlackKing & position.WhiteKing) != 0UL;
 
-            return Ok(new { success = true , inCheck, doubleCheck, areKingsTouching});
+            return Ok(new { success = true , whiteInCheck, blackInCheck, doubleCheck, areKingsTouching});
         }
     }
 }
