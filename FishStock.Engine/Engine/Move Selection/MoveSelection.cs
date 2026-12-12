@@ -63,6 +63,7 @@ namespace FishStock.Engine.Move_Selection
             if (depthleft == 0) return Eval.Evaluate(Position); //Quiesce(alpha, beta); later
 
             Moves.CreateNewMoveList(Position.WhiteToMove, Position, ML[ply]);
+            MVVLVAScoring(ML[ply]);
 
             if (ML[ply].LegalMovesCount == 0)
             {
@@ -72,6 +73,26 @@ namespace FishStock.Engine.Move_Selection
             
             for (int i = 0; i < ML[ply].LegalMovesCount; i++)
             {
+                int highScore = ML[ply].MVVLVA_MoveScores[i];
+                int highScoreIndex = i;
+                for (int j = i + 1; j < ML[ply].LegalMovesCount; j++)
+                {
+                    if (ML[ply].MVVLVA_MoveScores[j] > highScore)
+                    {
+                        highScore = ML[ply].MVVLVA_MoveScores[j];
+                        highScoreIndex = j;
+                    }
+                }
+                if (highScoreIndex != i)
+                {
+                    Move tempMove = ML[ply].AllMoves[i];
+                    int tempScore = ML[ply].MVVLVA_MoveScores[i];
+                    ML[ply].AllMoves[i] = ML[ply].AllMoves[highScoreIndex];
+                    ML[ply].MVVLVA_MoveScores[i] = ML[ply].MVVLVA_MoveScores[highScoreIndex];
+                    ML[ply].AllMoves[highScoreIndex] = tempMove;
+                    ML[ply].MVVLVA_MoveScores[highScoreIndex] = tempScore;
+                }
+
                 Position.MakeMove((byte)ML[ply].AllMoves[i].From, (byte)ML[ply].AllMoves[i].To, (Globals.Flags)ML[ply].AllMoves[i].Flag);
                 int score = -AlphaBeta(-beta, -alpha, depthleft - 1, ply + 1);
                 Position.UnmakeMove();
@@ -91,6 +112,7 @@ namespace FishStock.Engine.Move_Selection
         {
             Moves.CreateNewMoveList(Position.WhiteToMove, Position, ML[0]);
             MoveList rootMoves = ML[0];
+            MVVLVAScoring(rootMoves);
 
             if(rootMoves.LegalMovesCount == 0)
             {
@@ -104,6 +126,26 @@ namespace FishStock.Engine.Move_Selection
 
             for (int i = 0; i < rootMoves.LegalMovesCount; i++)
             {
+                int highScore = rootMoves.MVVLVA_MoveScores[i];
+                int highScoreIndex = i;
+                for (int j = i + 1; j < rootMoves.LegalMovesCount; j++)
+                {
+                    if (rootMoves.MVVLVA_MoveScores[j] > highScore)
+                    {
+                        highScore = rootMoves.MVVLVA_MoveScores[j];
+                        highScoreIndex = j;
+                    }
+                }
+                if (highScoreIndex != i)
+                {
+                    Move tempMove = rootMoves.AllMoves[i];
+                    int tempScore = rootMoves.MVVLVA_MoveScores[i];
+                    rootMoves.AllMoves[i] = rootMoves.AllMoves[highScoreIndex];
+                    rootMoves.MVVLVA_MoveScores[i] = rootMoves.MVVLVA_MoveScores[highScoreIndex];
+                    rootMoves.AllMoves[highScoreIndex] = tempMove;
+                    rootMoves.MVVLVA_MoveScores[highScoreIndex] = tempScore;
+                }
+
                 Position.MakeMove((byte)rootMoves.AllMoves[i].From, (byte)rootMoves.AllMoves[i].To, (Globals.Flags)rootMoves.AllMoves[i].Flag);
                 int score = -AlphaBeta(-beta, -alpha, depth - 1, 1);
                 Position.UnmakeMove();
@@ -119,6 +161,33 @@ namespace FishStock.Engine.Move_Selection
                 if (score >= beta) return (bestValue, bestMove);   //  fail soft beta-cutoff, exiting the loop here is also fine
             }
             return (bestValue, bestMove);
+        }
+        private void MVVLVAScoring(MoveList moves)
+        {
+            for (int i = 0; i < moves.LegalMovesCount; i++)
+            {
+
+                if (moves.AllMoves[i].Flag == (ushort)(Globals.Flags.EnPassant)) moves.MVVLVA_MoveScores[i] = 9;
+                else if (moves.AllMoves[i].Flag == (ushort)(Globals.Flags.PromoteQueen) || moves.AllMoves[i].Flag == (ushort)(Globals.Flags.PromoteQueenCapture))
+                {
+                    int victim = 0;
+                    int attacker = 0;
+                    if (moves.AllMoves[i].IsCapture)
+                    {
+                        victim = (int)(Position.PieceList[(moves.AllMoves[i].To)] + 1);
+                        attacker = (int)(Position.PieceList[(moves.AllMoves[i].From)] + 1);
+                    }
+                    moves.MVVLVA_MoveScores[i] = ((victim * 10) - attacker) + 100;
+                }
+                else if (moves.AllMoves[i].IsCapture)
+                {
+                    int victim = (int)(Position.PieceList[(moves.AllMoves[i].To)] + 1);
+                    int attacker = (int)(Position.PieceList[(moves.AllMoves[i].From)] + 1);
+                    moves.MVVLVA_MoveScores[i] = ((victim * 10) - attacker);
+                }
+                else moves.MVVLVA_MoveScores[i] = 0;
+
+            }
         }
         public (int, Move?) IterativeDeepening(int maxDepth, int timeLimit)
         {

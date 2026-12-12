@@ -32,7 +32,7 @@ TextWriter commandErrorWriter = Console.Error;
     string[] parts = input.Split(' ');
     string command = parts[0];
     int moveIndex = -1;
-    int wtime = 10000, btime = 10000, winc = 100, binc = 100, movesToGo, moveTime = 0, depth = 64, nodes, mate;
+    int wtime = 10000, btime = 10000, winc = 100, binc = 100, moveTime = 0, depth = 64;// nodes, mate, movesToGo
 
     switch (command)
     {

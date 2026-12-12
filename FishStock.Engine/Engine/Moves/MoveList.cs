@@ -7,6 +7,7 @@ namespace FishStock.Engine.Moves
     public class MoveList
     {
         public Move[] AllMoves = new Move[256];
+        public int[] MVVLVA_MoveScores = new int[256]; //Most-Valuable-Victim, Least-Valuable-Attacker.
         public int LegalMovesCount = 0;
         public void Add(int from, ulong destinations, int flag)
         {
