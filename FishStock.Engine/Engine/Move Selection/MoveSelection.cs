@@ -1,4 +1,5 @@
-﻿using FishStock.Engine.Bitboards;
+﻿
+using FishStock.Engine.Bitboards;
 using FishStock.Engine.Board;
 using FishStock.Engine.Engine.Board;
 using FishStock.Engine.Engine.SPRT;
@@ -45,7 +46,7 @@ namespace FishStock.Engine.Move_Selection
             }
         }
 
-        public int AlphaBeta(int alpha, int beta, int depthleft, int ply)
+        public int AlphaBeta(int alpha, int beta, int depthleft, int ply, bool zeroWindow)
         {
             int originalAlpha = alpha;
             TranspositionInfo? probedMove = null;
@@ -120,7 +121,7 @@ namespace FishStock.Engine.Move_Selection
                 Move currentMove = ML[ply].AllMoves[i];
                 int side = Position.WhiteToMove ? 1 : 0;
                 int index = (side * 64 + currentMove.From) * 64 + currentMove.To;
-                if (!currentMove.IsCapture && !currentMove.IsPromotion)
+                if (!currentMove.IsCapture && !currentMove.IsPromotion && ML[ply].MVVLVA_MoveScores[i] == 0)
                 {
                     ML[ply].MVVLVA_MoveScores[i] += History[index];
                 }
@@ -137,31 +138,49 @@ namespace FishStock.Engine.Move_Selection
 
             for (int i = 0; i < ML[ply].LegalMovesCount; i++)
             {
-
                 MVVLVAOrdering(i, ML[ply]);
+                Move currentMove = ML[ply].AllMoves[i];
+                int score;
 
-                Position.MakeMove((byte)ML[ply].AllMoves[i].From, (byte)ML[ply].AllMoves[i].To, (Globals.Flags)ML[ply].AllMoves[i].Flag);
-                int score = -AlphaBeta(-beta, -alpha, depthleft - 1, ply + 1);
+                Position.MakeMove((byte)currentMove.From, (byte)currentMove.To, (Globals.Flags)currentMove.Flag);
+                if (i == 0 || zeroWindow)
+                {
+                    score = -AlphaBeta(-beta, -alpha, depthleft - 1, ply + 1, zeroWindow);
+                }
+                else
+                {
+                    score = -AlphaBeta(-alpha - 1, -alpha, depthleft - 1, ply + 1, true);
+                    if (score > alpha && score < beta && !StopSearch)
+                        score = -AlphaBeta(-beta, -alpha, depthleft - 1, ply + 1, false);
+                }
                 Position.UnmakeMove();
                 if (StopSearch) return bestValue;
 
                 if (score > bestValue)
                 {
                     bestValue = score;
-                    if (score > alpha)
-                        alpha = score; // alpha acts like max in MiniMax
-                    bestMove = ML[ply].AllMoves[i];
+                    if (score > alpha) alpha = score;
+                    bestMove = currentMove;
                 }
 
                 if (score >= beta)
                 {
-                    Move currentMove = ML[ply].AllMoves[i];
                     KillerOrdering(ply, currentMove);
-                    if (!currentMove.IsCapture && !currentMove.IsPromotion) UpdateHistory(Position.WhiteToMove, currentMove.From, currentMove.To, 300 * depthleft - 250);
+                    if (!currentMove.IsCapture && !currentMove.IsPromotion)
+                    {
+                        int bonus = 300 * depthleft - 250;
+                        UpdateHistory(Position.WhiteToMove, currentMove.From, currentMove.To, bonus);
+
+                        // Malus: quiet moves searched before the cutoff move did not cut off
+                        for (int j = 0; j < i; j++)
+                        {
+                            Move earlier = ML[ply].AllMoves[j];
+                            if (!earlier.IsCapture && !earlier.IsPromotion)
+                                UpdateHistory(Position.WhiteToMove, earlier.From, earlier.To, -bonus);
+                        }
+                    }
                     break;
-                }   //  fail soft beta-cutoff, exiting the loop here is also fine.
-                    //  Cut-off is due to this branch being worse for the opponent than the previous iteration
-                    //  so it's senseless for opponent to take this route
+                }
             }
 
             byte bound = 0;
@@ -173,6 +192,8 @@ namespace FishStock.Engine.Move_Selection
 
             return bestValue;
         }
+
+
         public (int, Move?) RootMove(int depth)
         {
             Moves.CreateNewMoveList(Position.WhiteToMove, Position, ML[0]);
@@ -193,9 +214,28 @@ namespace FishStock.Engine.Move_Selection
             {
                 MVVLVAOrdering(i, ML[0]);
 
-                Position.MakeMove((byte)rootMoves.AllMoves[i].From, (byte)rootMoves.AllMoves[i].To, (Globals.Flags)rootMoves.AllMoves[i].Flag);
-                int score = -AlphaBeta(-beta, -alpha, depth - 1, 1);
+                Move currentMove = rootMoves.AllMoves[i];
+                int score;
+
+                Position.MakeMove((byte)currentMove.From, (byte)currentMove.To, (Globals.Flags)currentMove.Flag);
+
+                if (i == 0)
+                {
+                    score = -AlphaBeta(-beta, -alpha, depth - 1, 1, false);
+                }
+                else
+                {
+                    score = -AlphaBeta(-alpha - 1, -alpha, depth - 1, 1, true);
+
+                    if (score > alpha && score < beta)
+                    {
+                        // Re-search with the full window
+                        score = -AlphaBeta(-beta, -alpha, depth - 1, 1, false);
+                    }
+                }
+
                 Position.UnmakeMove();
+
                 if (StopSearch) return (bestValue, bestMove);
 
                 if (score > bestValue)
