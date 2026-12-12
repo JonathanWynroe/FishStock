@@ -30,8 +30,11 @@ namespace FishStock.Models
         };
         private MagicEntry[] _rookEntries;
         private MagicEntry[] _bishopEntries;
-
-        
+        private UInt64[] _knightEntries;
+        private const UInt64 aFile = 0x0101010101010101;
+        private const UInt64 bFile = 0x0202020202020202;
+        private const UInt64 gFile = 0x4040404040404040;
+        private const UInt64 hFile = 0x8080808080808080;
         public object GetBoardState(OrderedDictionary board)
         {
             return new { ok = true, pieceCount = board?.Count ?? 0 };
@@ -40,6 +43,7 @@ namespace FishStock.Models
         {
             _rookEntries = BuildRookEntries();
             _bishopEntries = BuildBishopEntries();
+            _knightEntries = BuildKnightEntries();
         }
         int PerfectHash(MagicEntry piece, UInt64 occupiedSquaresBitboard)
         {
@@ -94,6 +98,15 @@ namespace FishStock.Models
                     entry.Attacks[PerfectHash(entry, allBlockerBitboards[i])] = CreateBishopLegalMoves(square, allBlockerBitboards[i]);
                 }
                 entries[square] = entry;
+            }
+            return entries;
+        }
+        UInt64[] BuildKnightEntries()
+        {
+            UInt64[] entries = new UInt64[64];
+            for (int square = 0; square < 64; square++)
+            {
+                entries[square] = CreateKnightLegalMoves(square);
             }
             return entries;
         }
@@ -197,11 +210,15 @@ namespace FishStock.Models
         UInt64 CreateKnightLegalMoves(int square)
         {
             UInt64 result = 0UL;
-            int rank = square / 8, file = square % 8, newRank, newFile;
-            for (int i = 0; i < 8; i++)
-            {
-
-            }
+            UInt64 knight = 1UL << square;
+            if ((knight & hFile) == 0UL) result |= knight << 17;
+            if ((knight & aFile) == 0UL) result |= knight >> 17;
+            if ((knight & aFile) == 0UL) result |= knight << 15;
+            if ((knight & hFile) == 0UL) result |= knight >> 15;
+            if ((knight & (gFile | hFile)) == 0UL) result |= knight << 10;
+            if ((knight & (aFile | bFile)) == 0UL) result |= knight >> 10;
+            if ((knight & (aFile | bFile)) == 0UL) result |= knight << 6;
+            if ((knight & (gFile | hFile)) == 0UL) result |= knight >> 6;
             return result;
         }
         /*
