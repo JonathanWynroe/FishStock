@@ -1,4 +1,5 @@
-﻿namespace FishStock.Engine.Move_Generation
+﻿
+namespace FishStock.Engine.Move_Generation
 {
     public static class InitialiseMoves
     {
@@ -8,8 +9,8 @@
         private static UInt64[] _king;
         private static UInt64[] _whitePawn;
         private static UInt64[] _blackPawn;
-        private static UInt64[,] _between;
-
+        private static UInt64[] _between;
+        private static ulong[] _lines;
         private static bool _initialised;
 
         public static void Initialise()
@@ -22,12 +23,20 @@
             _king = BuildLookupTables.King();
             _whitePawn = BuildLookupTables.WhitePawn();
             _blackPawn = BuildLookupTables.BlackPawn();
-            _between = new UInt64[64, 64];
+            _between = new UInt64[4096];
+            _lines = new ulong[4096];
             for (int a = 0; a < 64; a++)
             {
                 for (int b = 0; b < 64; b++)
                 {
-                    _between[a, b] = BetweenSquares(a, b);
+                    _between[(a * 64) + b] = BetweenSquares(a, b);
+                }
+            }
+            for (int i = 0; i < 64; i++)
+            {
+                for (int j = 0; j < 64; j++)
+                {
+                    _lines[(i * 64) + j] = Lines(i, j);
                 }
             }
             _initialised = true;
@@ -56,7 +65,8 @@
 
         public static UInt64 BlackPawn(int square) => _blackPawn[square];
 
-        public static UInt64 Between(int a, int b) => _between[a, b];
+        public static UInt64 Between(int a, int b) => _between[(a * 64) + b];
+        public static ulong Line(int i, int j) => _lines[(i * 64) + j];
 
         public static UInt64 BetweenSquares(int attacker, int blocker)
         {
@@ -66,11 +76,33 @@
 
             //Check for equal rank or file
             if ((Rook(attacker, 0UL) & blockerBit) != 0UL)
+            {
                 return Rook(attacker, blockerBit) & Rook(blocker, attackerBit);
+            }
 
-            //Check for equal rank and file
+            //Check for equidistant rank and file
             if ((Bishop(attacker, 0UL) & blockerBit) != 0UL)
+            {
                 return Bishop(attacker, blockerBit) & Bishop(blocker, attackerBit);
+            }
+
+            return 0UL;
+        }
+        public static ulong Lines(int sqFrom, int sqTo)
+        {
+            if (sqFrom == sqTo) return 0UL;
+            ulong sqFromBit = 1UL << sqFrom;
+            ulong sqToBit = 1UL << sqTo;
+
+            if((Rook(sqFrom, 0UL) & sqToBit) != 0UL)
+            {
+                return (Rook(sqFrom, 0UL) & Rook(sqTo, 0UL)) | sqFromBit | sqToBit;
+            }
+
+            if((Bishop(sqFrom, 0UL) & sqToBit) != 0UL)
+            {
+                return (Bishop(sqFrom, 0UL) & Bishop(sqTo, 0UL)) | sqFromBit | sqToBit;
+            }
 
             return 0UL;
         }
