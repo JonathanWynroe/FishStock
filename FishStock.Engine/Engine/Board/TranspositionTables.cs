@@ -14,3 +14,4 @@ namespace FishStock.Engine.Engine.Board
         public byte Bound { get; set; }
     }
 }
+
