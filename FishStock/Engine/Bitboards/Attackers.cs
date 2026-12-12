@@ -13,13 +13,13 @@ namespace FishStock.Engine.Bitboards
         public UInt64 WhiteBishops { get; private set; }
         public UInt64 WhiteQueens { get; private set; }
         public UInt64 WhitePawns { get; private set; }
-        public UInt64 WhiteEnPassent { get; private set; }
+        public UInt64 WhiteEnPassant { get; private set; }
         public UInt64 BlackRooks { get; private set; }
         public UInt64 BlackKnights { get; private set; }
         public UInt64 BlackBishops { get; private set; }
         public UInt64 BlackQueens { get; private set; }
         public UInt64 BlackPawns { get; private set; }
-        public UInt64 BlackEnPassent { get; private set; }
+        public UInt64 BlackEnPassant { get; private set; }
         public void CreateWhite(int row, int col, string type, UInt64 blockers)
         {
             int square = (row * 8) + col;
@@ -52,8 +52,8 @@ namespace FishStock.Engine.Bitboards
         }
         public void CreateEnPassent(UInt64 vulnerablePawnSquare, string pieceColour)
         {
-            if (pieceColour == "white") BlackEnPassent = vulnerablePawnSquare >> 8;
-            else WhiteEnPassent = vulnerablePawnSquare << 8;
+            if (pieceColour == "white") BlackEnPassant = vulnerablePawnSquare >> 8;
+            else WhiteEnPassant = vulnerablePawnSquare << 8;
         }
     }
 }

@@ -104,8 +104,11 @@
             UInt64 result = 0UL;
             int rank = square / 8;
             UInt64 pawn = 1UL << square;
-            result |= pawn << 8;
-            if (rank == 1 && ((pawn << 8) & blocker) == 0UL) result |= pawn << 16;
+            if (((pawn << 8) & blocker) == 0UL)
+            {
+                result |= pawn << 8;
+                if (rank == 1 && ((pawn << 16) & blocker) == 0UL) result |= pawn << 16;
+            }
             return result;
         }
         public static UInt64 BlackPawnPushes(int square, UInt64 blocker)
@@ -113,8 +116,11 @@
             UInt64 result = 0UL;
             int rank = square / 8;
             UInt64 pawn = 1UL << square;
-            result |= pawn >> 8;
-            if (rank == 6 && ((pawn >> 8) & blocker) == 0UL) result |= pawn >> 16;
+            if (((pawn >> 8) & blocker) == 0UL)
+            {
+                result |= pawn >> 8;
+                if (rank == 6 && ((pawn >> 16) & blocker) == 0UL) result |= pawn >> 16;
+            }
             return result;
         }
     }

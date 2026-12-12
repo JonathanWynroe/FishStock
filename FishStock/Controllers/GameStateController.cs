@@ -63,11 +63,11 @@ namespace FishStock.wwwroot.Controllers
             }
             if (position.SideToMove == Constants.Colours.white)
             {
-                legalWhiteMoves = legalMoves.Piece("white", position);
+                legalWhiteMoves = legalMoves.Piece(true, position);
                 //Moves for double check
                 if (legalWhiteMoves == 0UL)
                 {
-                    legalWhiteMoves = legalKingMoves.King("white", position.White);
+                    legalWhiteMoves = legalKingMoves.King(true, position.White);
                     whiteInDoubleCheck = true;
                     whiteInCheck = false;
                 }
@@ -75,26 +75,26 @@ namespace FishStock.wwwroot.Controllers
                 else if (legalWhiteMoves == 0xFFFFFFFFFFFFFFFF)
                 {
                     legalWhiteMoves = legalMoves.White;
-                    pinnedWhitePiecesMoves = legalMoves.Pinned("white", position);
+                    pinnedWhitePiecesMoves = legalMoves.Pinned(true, position);
                     whiteInCheck = false;
                     whiteInDoubleCheck = false;
                 }
                 //Moves for single check
                 else
                 {
-                    legalWhiteMoves = legalKingMoves.King("white", position.White) | legalMoves.Piece("white", position);
-                    pinnedWhitePiecesMoves = legalMoves.Pinned("white", position);
+                    legalWhiteMoves = legalKingMoves.King(true, position.White) | legalMoves.Piece(true, position);
+                    pinnedWhitePiecesMoves = legalMoves.Pinned(true, position);
                     whiteInCheck = true;
                     whiteInDoubleCheck = false;
                 }
             }
             else
             {
-                legalBlackMoves = legalMoves.Piece("black", position);
+                legalBlackMoves = legalMoves.Piece(false, position);
                 //Moves for double check
                 if (legalBlackMoves == 0UL)
                 {
-                    legalBlackMoves = legalKingMoves.King("black", position.Black);
+                    legalBlackMoves = legalKingMoves.King(false, position.Black);
                     BlackInDoubleCheck = true;
                     BlackInCheck = false;
                 }
@@ -102,15 +102,15 @@ namespace FishStock.wwwroot.Controllers
                 else if (legalBlackMoves == 0xFFFFFFFFFFFFFFFF)
                 {
                     legalBlackMoves = legalMoves.Black;
-                    pinnedBlackPiecesMoves = legalMoves.Pinned("black", position);
+                    pinnedBlackPiecesMoves = legalMoves.Pinned(false, position);
                     BlackInCheck = false;
                     BlackInDoubleCheck = false;
                 }
                 //Moves for single check
                 else
                 {
-                    legalBlackMoves |= legalKingMoves.King("black", position.Black);
-                    pinnedBlackPiecesMoves = legalMoves.Pinned("black", position);
+                    legalBlackMoves |= legalKingMoves.King(false, position.Black);
+                    pinnedBlackPiecesMoves = legalMoves.Pinned(false, position);
                     BlackInCheck = true;
                     BlackInDoubleCheck = false;
                 }

@@ -41,12 +41,12 @@ namespace FishStock.Engine.Bitboards
                 default: throw new ArgumentException($"Unknown piece {colour} {type}");
             }
         }
-        public UInt64[] Pinned(string sideToMove, int kingSquare)
+        public UInt64[] Pinned(bool whiteToMove, int kingSquare)
         {
             UInt64[] pinnedPieces = new UInt64[64];
             UInt64 potentialPinners = 0UL;
             //Find potential pinners utilising reverse lookups
-            if (sideToMove == "white")
+            if (whiteToMove)
             {
                 potentialPinners = (InitialiseMoves.Rook(kingSquare, 0UL) & (BlackRooks | BlackQueens)) |
                                     InitialiseMoves.Bishop(kingSquare, 0UL) & (BlackBishops | BlackQueens);
@@ -61,7 +61,7 @@ namespace FishStock.Engine.Bitboards
             {
                 int pinnerSquare = BitOperations.TrailingZeroCount(potentialPinners);
                 UInt64 potentialPinnedPiece = InitialiseMoves.Between(kingSquare, pinnerSquare) & All;
-                if (BitOperations.PopCount(potentialPinnedPiece) == 1 && (potentialPinnedPiece & (sideToMove == "white" ? White : Black)) != 0UL)
+                if (BitOperations.PopCount(potentialPinnedPiece) == 1 && (potentialPinnedPiece & (whiteToMove ? White : Black)) != 0UL)
                 {
                     pinnedPieces[pinnerSquare] = potentialPinnedPiece;
                 }

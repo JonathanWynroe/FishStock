@@ -21,13 +21,18 @@
         public const UInt64 WhiteBishops = 0x0000000000000024UL; // c1, f1
         public const UInt64 WhiteQueens = 0x0000000000000008UL; // d1
         public const UInt64 WhiteKing = 0x0000000000000010UL; // e1
-
+        public const UInt64 WhiteShortCastlingDangerSquares = 0x0000000000000060; // f1, g1
+        public const UInt64 WhiteLongCastlingDangerSquares = 0x000000000000000C;// c1, d1
+        public const UInt64 WhiteLongCastlingEmptySquares = 0x000000000000000E; // b1, c1, d1
         public const UInt64 BlackPawns = 0x00FF000000000000UL;
         public const UInt64 BlackRooks = 0x8100000000000000UL; // a8, h8
         public const UInt64 BlackKnights = 0x4200000000000000UL; // b8, g8
         public const UInt64 BlackBishops = 0x2400000000000000UL; // c8, f8
         public const UInt64 BlackQueens = 0x0800000000000000UL; // d8
         public const UInt64 BlackKing = 0x1000000000000000UL; // e8
+        public const UInt64 BlackShortCastlingDangerSquares = 0x6000000000000000;// f8, g8
+        public const UInt64 BlackLongCastlingDangerSquares = 0x0C00000000000000; // c8, d8
+        public const UInt64 BlackLongCastlingEmptySquares = 0x0E00000000000000; // b8, c8, d8
 
         public const UInt64 WhitePieces = 0x000000000000FFFF;
         public const UInt64 BlackPieces = 0xFFFF000000000000;
