@@ -1,19 +1,17 @@
-﻿using FishStock.Engine.Move_Generation;
+﻿using FishStock.Engine.Board;
+using FishStock.Engine.Move_Generation;
+using FishStock.Engine.Moves;
+using System.ComponentModel;
 using System.Numerics;
 
 namespace FishStock.Engine.Bitboards
 {
-    public class LegalMoves : Attackers
+    public class LegalMoves
     {
-        public UInt64 King(bool whiteToMove, UInt64 sameColourPieces)
-        {
-            //Return king moves that are not attacked and no pieces of the same colour lie on them,
-            //while being in the kings attacking range
-            return whiteToMove ? (WhiteKing & (Black | sameColourPieces)) ^ WhiteKing : (BlackKing & (White | sameColourPieces)) ^ BlackKing;
-        }
-        public UInt64 Piece(bool whiteToMove, Pieces position)
+        public UInt64 GenerateCheckMask(bool whiteToMove, Pieces position)
         {
             int kingSquare = -1;
+            int i = 0;
             UInt64 legalMoves = 0UL;
             UInt64 knightCheckers = 0UL;
             UInt64 pawnCheckers = 0UL;
@@ -45,6 +43,26 @@ namespace FishStock.Engine.Bitboards
             legalMoves |= slidingCheckers | knightCheckers | pawnCheckers;
             return legalMoves;
         }
+        public bool AttackedSquareTest(bool whiteToMove, Pieces position, int square, ulong positionMinusKing)
+        {
+            if (whiteToMove)
+            {
+                if ((InitialiseMoves.Knight(square) & position.BlackKnights) != 0UL) return true;
+                if ((InitialiseMoves.King(square) & position.BlackKing) != 0UL) return true;
+                if ((InitialiseMoves.Rook(square, positionMinusKing) & (position.BlackRooks | position.BlackQueens)) != 0UL) return true;
+                if ((InitialiseMoves.Bishop(square, positionMinusKing) & (position.BlackBishops | position.BlackQueens)) != 0UL) return true;
+                if ((InitialiseMoves.WhitePawn(square) & position.BlackPawns) != 0UL) return true;
+            }
+            else
+            {
+                if ((InitialiseMoves.Knight(square) & position.WhiteKnights) != 0UL) return true;
+                if ((InitialiseMoves.King(square) & position.WhiteKing) != 0UL) return true;
+                if ((InitialiseMoves.Rook(square, positionMinusKing) & (position.WhiteRooks | position.WhiteQueens)) != 0UL) return true;
+                if ((InitialiseMoves.Bishop(square, positionMinusKing) & (position.WhiteBishops | position.WhiteQueens)) != 0UL) return true;
+                if ((InitialiseMoves.BlackPawn(square) & position.WhitePawns) != 0UL) return true;
+            }
+            return false;
+        }
         public UInt64[] Pinned(bool whiteToMove, Pieces position)
         {
             int kingSquare = whiteToMove ? BitOperations.TrailingZeroCount(position.WhiteKing) : BitOperations.TrailingZeroCount(position.BlackKing);
@@ -60,154 +78,158 @@ namespace FishStock.Engine.Bitboards
             }
             return pinnedPieceMoves;
         }
-        public UInt64[] Knight(bool whiteToMove, Pieces position, UInt64 checkMask, UInt64[] pinnedPieces)
+
+        public void King(bool whiteToMove, Pieces position, MoveList listOfMoves)
         {
-            UInt64 knightSquares;
-            UInt64 sameColourPieces;
+            // Squares in the king's range that are not attacked and not occupied by its own pieces
+            ulong destinations;
+            int kingSquare;
+            ulong oppositeColourPieces;
             if (whiteToMove)
             {
-                knightSquares = position.WhiteKnights;
-                sameColourPieces = position.White;
+                kingSquare = BitOperations.TrailingZeroCount(position.WhiteKing);
+                destinations = InitialiseMoves.King(kingSquare) & ~position.White;          
+                oppositeColourPieces = position.Black;
             }
             else
             {
-                knightSquares = position.BlackKnights;
-                sameColourPieces = position.Black;
+                kingSquare = BitOperations.TrailingZeroCount(position.BlackKing);
+                destinations = InitialiseMoves.King(kingSquare) & ~position.Black;
+                oppositeColourPieces = position.White;
             }
-            UInt64[] legalMoves = new ulong[64];
+            while (destinations != 0UL)
+            {
+                int to = BitOperations.TrailingZeroCount(destinations);
+                if(!AttackedSquareTest(whiteToMove, position, to, position.All & ~(whiteToMove ? position.WhiteKing : position.BlackKing)))
+                {
+                    listOfMoves.AddKing(kingSquare, to, oppositeColourPieces);
+                }
+                destinations &= destinations - 1;
+            }
+        }
+
+        public void Knight(bool whiteToMove, Pieces position, ulong checkMask, ulong[] pinnedPieces, MoveList listOfMoves)
+        {
+            ulong knightSquares = whiteToMove ? position.WhiteKnights : position.BlackKnights;
+            ulong sameColourPieces = whiteToMove ? position.White : position.Black;
+            ulong enemy = whiteToMove ? position.Black : position.White;
             while (knightSquares != 0UL)
             {
                 int knightSquare = BitOperations.TrailingZeroCount(knightSquares);
-                //If not pinned, then generate moves
+                // A pinned knight can never move
                 if (pinnedPieces[knightSquare] == 0UL)
-                {
-                    legalMoves[knightSquare] = InitialiseMoves.Knight(knightSquare) & ~sameColourPieces & checkMask;
-                }
+                    listOfMoves.AddPiece(knightSquare, InitialiseMoves.Knight(knightSquare) & ~sameColourPieces & checkMask, enemy);
                 knightSquares &= knightSquares - 1;
             }
-            return legalMoves;
         }
-        public UInt64[] Rook(bool whiteToMove, Pieces position, ulong checkMask, ulong[] pinnedPieces)
+
+        public void Rook(bool whiteToMove, Pieces position, ulong checkMask, ulong[] pinnedPieces, MoveList listOfMoves)
         {
-            UInt64 rookSquares;
-            UInt64 sameColourPieces;
-            if(whiteToMove)
-            {
-                rookSquares = position.WhiteRooks;
-                sameColourPieces = position.White;
-            }
-            else
-            {
-                rookSquares = position.BlackRooks;
-                sameColourPieces = position.Black;
-            }
-            UInt64[] legalMoves = new ulong[64];
+            ulong rookSquares = whiteToMove ? position.WhiteRooks : position.BlackRooks;
+            ulong sameColourPieces = whiteToMove ? position.White : position.Black;
+            ulong enemy = whiteToMove ? position.Black : position.White;
             while (rookSquares != 0UL)
             {
                 int rookSquare = BitOperations.TrailingZeroCount(rookSquares);
-                legalMoves[rookSquare] = InitialiseMoves.Rook(rookSquare, position.All) & ~sameColourPieces & checkMask;
-                //If pinned, remove any moves except the pinned moves
-                if (pinnedPieces[rookSquare] != 0UL) legalMoves[rookSquare] &= pinnedPieces[rookSquare];
+                ulong destinations = InitialiseMoves.Rook(rookSquare, position.All) & ~sameColourPieces & checkMask;
+                if (pinnedPieces[rookSquare] != 0UL) destinations &= pinnedPieces[rookSquare];
+                listOfMoves.AddPiece(rookSquare, destinations, enemy);
                 rookSquares &= rookSquares - 1;
             }
-            return legalMoves;
         }
-        public UInt64[] Bishop(bool whiteToMove, Pieces position, ulong checkMask, ulong[] pinnedPieces)
+
+        public void Bishop(bool whiteToMove, Pieces position, ulong checkMask, ulong[] pinnedPieces, MoveList listOfMoves)
         {
-            UInt64 bishopSquares;
-            UInt64 sameColourPieces;
-            if (whiteToMove)
-            {
-                bishopSquares = position.WhiteBishops;
-                sameColourPieces = position.White;
-            }
-            else
-            {
-                bishopSquares = position.BlackBishops;
-                sameColourPieces = position.Black;
-            }
-            UInt64[] legalMoves = new ulong[64];
+            ulong bishopSquares = whiteToMove ? position.WhiteBishops : position.BlackBishops;
+            ulong sameColourPieces = whiteToMove ? position.White : position.Black;
+            ulong enemy = whiteToMove ? position.Black : position.White;
             while (bishopSquares != 0UL)
             {
                 int bishopSquare = BitOperations.TrailingZeroCount(bishopSquares);
-                legalMoves[bishopSquare] = InitialiseMoves.Bishop(bishopSquare, position.All) & ~sameColourPieces & checkMask;
-                //If pinned, remove any moves except the pinned moves
-                if (pinnedPieces[bishopSquare] != 0UL) legalMoves[bishopSquare] &= pinnedPieces[bishopSquare];
+                ulong destinations = InitialiseMoves.Bishop(bishopSquare, position.All) & ~sameColourPieces & checkMask;
+                if (pinnedPieces[bishopSquare] != 0UL) destinations &= pinnedPieces[bishopSquare];
+                listOfMoves.AddPiece(bishopSquare, destinations, enemy);
                 bishopSquares &= bishopSquares - 1;
             }
-            return legalMoves;
         }
-        public UInt64[] Queen(bool whiteToMove, Pieces position, ulong checkMask, ulong[] pinnedPieces)
+
+        public void Queen(bool whiteToMove, Pieces position, ulong checkMask, ulong[] pinnedPieces, MoveList listOfMoves)
         {
-            UInt64 queenSquares;
-            UInt64 sameColourPieces;
-            if (whiteToMove)
-            {
-                queenSquares = position.WhiteQueens;
-                sameColourPieces = position.White;
-            }
-            else
-            {
-                queenSquares = position.BlackQueens;
-                sameColourPieces = position.Black;
-            }
-            UInt64[] legalMoves = new ulong[64];
+            ulong queenSquares = whiteToMove ? position.WhiteQueens : position.BlackQueens;
+            ulong sameColourPieces = whiteToMove ? position.White : position.Black;
+            ulong enemy = whiteToMove ? position.Black : position.White;
             while (queenSquares != 0UL)
             {
                 int queenSquare = BitOperations.TrailingZeroCount(queenSquares);
-                legalMoves[queenSquare] = InitialiseMoves.Queen(queenSquare, position.All) & ~sameColourPieces & checkMask;
-                //If pinned, remove any moves except the pinned moves
-                if (pinnedPieces[queenSquare] != 0UL) legalMoves[queenSquare] &= pinnedPieces[queenSquare];
+                ulong destinations = InitialiseMoves.Queen(queenSquare, position.All) & ~sameColourPieces & checkMask;
+                if (pinnedPieces[queenSquare] != 0UL) destinations &= pinnedPieces[queenSquare];
+                listOfMoves.AddPiece(queenSquare, destinations, enemy);
                 queenSquares &= queenSquares - 1;
             }
-            return legalMoves;
         }
-        public ulong[] Pawn(bool whiteToMove, Pieces position, ulong checkMask, ulong[] pinnedPieces)
+        public void Pawn(bool whiteToMove, Pieces position, ulong checkMask, ulong[] pinnedPieces, MoveList listOfMoves)
         {
-            ulong pawnSquares;
-            ulong allPawnAttacks;
-            ulong[] legalMoves = new ulong[64];
-            if (whiteToMove)
+            ulong pawnSquares = whiteToMove ? position.WhitePawns : position.BlackPawns;
+            ulong enemy = whiteToMove ? position.Black : position.White;
+            while (pawnSquares != 0UL)
             {
-                pawnSquares = position.WhitePawns;
-                while (pawnSquares != 0UL)
+                int pawnSquare = BitOperations.TrailingZeroCount(pawnSquares);
+                ulong attacks = whiteToMove ? InitialiseMoves.WhitePawn(pawnSquare) : InitialiseMoves.BlackPawn(pawnSquare);
+                ulong pushes = (whiteToMove ? CreateAllMoves.WhitePawnPushes(pawnSquare, position.All)
+                                            : CreateAllMoves.BlackPawnPushes(pawnSquare, position.All)) & checkMask;
+                ulong captures = attacks & enemy & checkMask;
+                ulong enPassant = 0UL;
+
+                // The pawn that would be captured en passant sits one rank behind the target square
+                ulong capturedPawn = whiteToMove ? position.EnPassant >> 8 : position.EnPassant << 8;
+                if ((position.EnPassant & attacks) != 0UL
+                    && !EnPassantIntoCheck(whiteToMove, position, 1UL << pawnSquare)
+                    && (checkMask & (position.EnPassant | capturedPawn)) != 0UL)
+                    enPassant = position.EnPassant;
+
+                // A pinned pawn may only move along its pin line
+                if (pinnedPieces[pawnSquare] != 0UL)
                 {
-                    int pawnSquare = BitOperations.TrailingZeroCount(pawnSquares);
-                    allPawnAttacks = InitialiseMoves.WhitePawn(pawnSquare);
-                    //legal moves includes: pushes, attacks on enemy pieces and moves that will not cause check
-                    legalMoves[pawnSquare] = ((CreateAllMoves.WhitePawnPushes(pawnSquare, position.All)) |
-                                             (position.Black & allPawnAttacks)) & checkMask;
-                    //check if an en passant attack that doesn't cause check and is a legal move under the LegalMoves.Piece() function
-                    if ((position.EnPassant & allPawnAttacks) != 0UL
-                        && !EnPassantIntoCheck(whiteToMove, position, 1UL << pawnSquare)
-                        && (checkMask & (position.EnPassant >> 8)) != 0UL)
-                        legalMoves[pawnSquare] |= position.EnPassant;
-                    //If pinned, remove all moves but pinned moves, do last as it supercedes anything else
-                    if (pinnedPieces[pawnSquare] != 0UL) legalMoves[pawnSquare] &= pinnedPieces[pawnSquare];
-                    pawnSquares &= pawnSquares - 1;
+                    pushes &= pinnedPieces[pawnSquare];
+                    captures &= pinnedPieces[pawnSquare];
+                    enPassant &= pinnedPieces[pawnSquare];
                 }
-            }
-            else
-            {
-                pawnSquares = position.BlackPawns;
-                while (pawnSquares != 0UL)
+
+                // Double pushes land two ranks ahead of a pawn on its start rank
+                ulong doublePushSquare = 0UL;
+                if (whiteToMove && pawnSquare / 8 == 1) doublePushSquare = 1UL << (pawnSquare + 16);
+                else if (!whiteToMove && pawnSquare / 8 == 6) doublePushSquare = 1UL << (pawnSquare - 16);
+
+                // 0 unless the pawn is one square from promotion
+                ulong promotionSquare = 0UL;
+                if (whiteToMove && pawnSquare / 8 == 6) promotionSquare = 1UL << (pawnSquare + 8);
+                else if (!whiteToMove && pawnSquare / 8 == 1) promotionSquare = 1UL << (pawnSquare - 8);
+
+
+                if (promotionSquare != 0UL)
                 {
-                    int pawnSquare = BitOperations.TrailingZeroCount(pawnSquares);
-                    allPawnAttacks = InitialiseMoves.BlackPawn(pawnSquare);
-                    //legal moves includes: pushes, attacks on enemy pieces and moves that will not cause check
-                    legalMoves[pawnSquare] = ((CreateAllMoves.BlackPawnPushes(pawnSquare, position.All)) |
-                                             (position.White & allPawnAttacks)) & checkMask;
-                    //check if an en passant attack that doesn't cause check and is a legal move under the LegalMoves.Piece() function
-                    if ((position.EnPassant & allPawnAttacks) != 0UL
-                        && !EnPassantIntoCheck(whiteToMove, position, 1UL << pawnSquare)
-                        && (checkMask & (position.EnPassant << 8)) != 0UL)
-                        legalMoves[pawnSquare] |= position.EnPassant;
-                    //If pinned, remove all moves but pinned moves, do last as it supercedes anything else
-                    if (pinnedPieces[pawnSquare] != 0UL) legalMoves[pawnSquare] &= pinnedPieces[pawnSquare];
-                    pawnSquares &= pawnSquares - 1;
+                    listOfMoves.Add(pawnSquare, pushes, 8);
+                    listOfMoves.Add(pawnSquare, pushes, 9);
+                    listOfMoves.Add(pawnSquare, pushes, 10);
+                    listOfMoves.Add(pawnSquare, pushes, 11);
+                    if (captures != 0UL)
+                    {
+                        listOfMoves.Add(pawnSquare, captures, 12);
+                        listOfMoves.Add(pawnSquare, captures, 13);
+                        listOfMoves.Add(pawnSquare, captures, 14);
+                        listOfMoves.Add(pawnSquare, captures, 15);
+                    }
                 }
+                else
+                {
+                    listOfMoves.Add(pawnSquare, pushes & ~doublePushSquare, 0);
+                    listOfMoves.Add(pawnSquare, pushes & doublePushSquare, 1);
+                    listOfMoves.Add(pawnSquare, captures, 4);
+                    listOfMoves.Add(pawnSquare, enPassant, 5);
+                }
+
+                pawnSquares &= pawnSquares - 1;
             }
-            return legalMoves;
         }
         public bool EnPassantIntoCheck(bool whiteToMove, Pieces position, ulong pawnSquare)
         {
@@ -227,47 +249,55 @@ namespace FishStock.Engine.Bitboards
                        & (position.WhiteRooks | position.WhiteQueens)) != 0UL;
             }
         }
-        public ulong Castle(bool whiteToMove, Pieces position)
+        public void Castle(bool whiteToMove, Pieces position, MoveList listOfMoves)
         {
+
             ulong legalMoves = 0UL;
+            int kingSquare;
+            ulong positionMinusKing;
             if (whiteToMove)
             {
-                if ((Black & position.WhiteKing) != 0UL) return 0UL;
-                //Check if squares are empty and unattacked
-                if ((Board.Globals.WhiteKingShortCastlingSquare & position.CastlingRights) != 0UL
-                    && (position.All & Board.Globals.WhiteShortCastlingDangerSquares) == 0UL
-                    && (Black & Board.Globals.WhiteShortCastlingDangerSquares) == 0UL)
+                positionMinusKing = position.All & ~position.WhiteKing;
+                kingSquare = BitOperations.TrailingZeroCount(position.WhiteKing);
+                if((position.CastlingRights & 1) != 0 && (position.All & Globals.WhiteShortCastlingDangerSquares) == 0UL)
                 {
-                    legalMoves |= Board.Globals.WhiteKingShortCastlingSquare;
+                    if (AttackedSquareTest(whiteToMove, position, kingSquare, positionMinusKing)) return;
+                    if (!AttackedSquareTest(whiteToMove, position, 5, positionMinusKing) && !AttackedSquareTest(whiteToMove, position, 6, positionMinusKing))
+                    {
+                        legalMoves |= Globals.WhiteKingShortCastlingSquare;
+                    }
                 }
-
-                if ((Board.Globals.WhiteKingLongCastlingSquare & position.CastlingRights) != 0UL
-                    && (position.All & Board.Globals.WhiteLongCastlingEmptySquares) == 0UL
-                    && (Black & Board.Globals.WhiteLongCastlingDangerSquares) == 0UL)
+                if((position.CastlingRights & 2) != 0 && (position.All & Globals.WhiteLongCastlingEmptySquares) == 0UL)
                 {
-                    legalMoves |= Board.Globals.WhiteKingLongCastlingSquare;
+                    if (AttackedSquareTest(whiteToMove, position, kingSquare, positionMinusKing)) return;
+                    if (!AttackedSquareTest(whiteToMove, position, 2, positionMinusKing) && !AttackedSquareTest(whiteToMove, position, 3, positionMinusKing))
+                    {
+                        legalMoves |= Globals.WhiteKingLongCastlingSquare;
+                    }
                 }
             }
             else
             {
-                if ((White & position.BlackKing) != 0UL) return 0UL;
-                //Check if squares are empty and unattacked
-                if ((Board.Globals.BlackKingShortCastlingSquare & position.CastlingRights) != 0UL
-                    && (position.All & Board.Globals.BlackShortCastlingDangerSquares) == 0UL
-                    && (White & Board.Globals.BlackShortCastlingDangerSquares) == 0UL)
+                positionMinusKing = position.All & ~position.BlackKing;
+                kingSquare = BitOperations.TrailingZeroCount(position.BlackKing);
+                if ((position.CastlingRights & 4) != 0 && (position.All & Globals.BlackShortCastlingDangerSquares) == 0UL)
                 {
-                    legalMoves |= Board.Globals.BlackKingShortCastlingSquare;
+                    if (AttackedSquareTest(whiteToMove, position, kingSquare, positionMinusKing)) return;
+                    if (!AttackedSquareTest(whiteToMove, position, 61, positionMinusKing) && !AttackedSquareTest(whiteToMove, position, 62, positionMinusKing))
+                    {
+                        legalMoves |= Globals.BlackKingShortCastlingSquare;
+                    }
                 }
-
-                if ((Board.Globals.BlackKingLongCastlingSquare & position.CastlingRights) != 0UL
-                    && (position.All & Board.Globals.BlackLongCastlingEmptySquares) == 0UL
-                    && (White & Board.Globals.BlackLongCastlingDangerSquares) == 0UL)
+                if ((position.CastlingRights & 8) != 0 && (position.All & Globals.BlackLongCastlingEmptySquares) == 0UL)
                 {
-                    legalMoves |= Board.Globals.BlackKingLongCastlingSquare;
+                    if (AttackedSquareTest(whiteToMove, position, kingSquare, positionMinusKing)) return;
+                    if (!AttackedSquareTest(whiteToMove, position, 58, positionMinusKing) && !AttackedSquareTest(whiteToMove, position, 59, positionMinusKing))
+                    {
+                        legalMoves |= Globals.BlackKingLongCastlingSquare;
+                    }
                 }
             }
-            //Returned the king's castling squares, rook squares can be inferred from those
-            return legalMoves;
+            listOfMoves.AddCastle(kingSquare, legalMoves);
         }
     }
 }
