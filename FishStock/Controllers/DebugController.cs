@@ -12,6 +12,7 @@ using PieceType = FishStock.Engine.Board.Globals.PieceType;
 using Flags = FishStock.Engine.Board.Globals.Flags;
 using FishStock.Engine.Evaluation;
 using FishStock.Engine.Move_Selection;
+using FishStock.Engine.Engine.Board;
 
 namespace FishStock.wwwroot.Controllers
 {

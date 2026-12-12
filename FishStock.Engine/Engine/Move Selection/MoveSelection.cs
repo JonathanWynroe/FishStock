@@ -1,5 +1,6 @@
 ﻿using FishStock.Engine.Bitboards;
 using FishStock.Engine.Board;
+using FishStock.Engine.Engine.Board;
 using FishStock.Engine.Evaluation;
 using FishStock.Engine.Moves;
 using System.Diagnostics;

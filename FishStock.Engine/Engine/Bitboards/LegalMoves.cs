@@ -1,4 +1,5 @@
 ﻿using FishStock.Engine.Board;
+using FishStock.Engine.Engine.Board;
 using FishStock.Engine.Move_Generation;
 using FishStock.Engine.Moves;
 using System.Numerics;

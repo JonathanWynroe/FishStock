@@ -3,7 +3,7 @@ using FishStock.Engine.Move_Generation;
 using System.Numerics;
 using static FishStock.Engine.Board.Globals;
 
-namespace FishStock.Engine.Bitboards
+namespace FishStock.Engine.Engine.Board
 {
     public class Pieces
     {

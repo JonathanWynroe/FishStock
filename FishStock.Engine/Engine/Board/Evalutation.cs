@@ -1,4 +1,4 @@
-﻿using FishStock.Engine.Bitboards;
+﻿using FishStock.Engine.Engine.Board;
 using FishStock.Engine.Evaluation;
 using System.Numerics;
 using PieceType = FishStock.Engine.Board.Globals.PieceType;
