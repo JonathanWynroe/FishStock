@@ -14,7 +14,7 @@
         }
         public enum Flags : byte
         {
-            Quiet = 0,
+            None = 0,
             DoublePush = 1,
             ShortCastle = 2,
             LongCastle = 3,
