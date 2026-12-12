@@ -43,7 +43,7 @@ namespace FishStock.Engine.Bitboards
             legalMoves |= slidingCheckers | knightCheckers | pawnCheckers;
             return legalMoves;
         }
-        public bool AttackedSquareTest(bool whiteToMove, Pieces position, int square, ulong positionMinusKing)
+        public bool IsSquareAttacked(bool whiteToMove, Pieces position, int square, ulong positionMinusKing)
         {
             if (whiteToMove)
             {
@@ -100,7 +100,7 @@ namespace FishStock.Engine.Bitboards
             while (destinations != 0UL)
             {
                 int to = BitOperations.TrailingZeroCount(destinations);
-                if(!AttackedSquareTest(whiteToMove, position, to, position.All & ~(whiteToMove ? position.WhiteKing : position.BlackKing)))
+                if(!IsSquareAttacked(whiteToMove, position, to, position.All & ~(whiteToMove ? position.WhiteKing : position.BlackKing)))
                 {
                     listOfMoves.AddKing(kingSquare, to, oppositeColourPieces);
                 }
@@ -261,16 +261,16 @@ namespace FishStock.Engine.Bitboards
                 kingSquare = BitOperations.TrailingZeroCount(position.WhiteKing);
                 if((position.CastlingRights & 1) != 0 && (position.All & Globals.WhiteShortCastlingDangerSquares) == 0UL)
                 {
-                    if (AttackedSquareTest(whiteToMove, position, kingSquare, positionMinusKing)) return;
-                    if (!AttackedSquareTest(whiteToMove, position, 5, positionMinusKing) && !AttackedSquareTest(whiteToMove, position, 6, positionMinusKing))
+                    if (IsSquareAttacked(whiteToMove, position, kingSquare, positionMinusKing)) return;
+                    if (!IsSquareAttacked(whiteToMove, position, 5, positionMinusKing) && !IsSquareAttacked(whiteToMove, position, 6, positionMinusKing))
                     {
                         legalMoves |= Globals.WhiteKingShortCastlingSquare;
                     }
                 }
                 if((position.CastlingRights & 2) != 0 && (position.All & Globals.WhiteLongCastlingEmptySquares) == 0UL)
                 {
-                    if (AttackedSquareTest(whiteToMove, position, kingSquare, positionMinusKing)) return;
-                    if (!AttackedSquareTest(whiteToMove, position, 2, positionMinusKing) && !AttackedSquareTest(whiteToMove, position, 3, positionMinusKing))
+                    if (IsSquareAttacked(whiteToMove, position, kingSquare, positionMinusKing)) return;
+                    if (!IsSquareAttacked(whiteToMove, position, 2, positionMinusKing) && !IsSquareAttacked(whiteToMove, position, 3, positionMinusKing))
                     {
                         legalMoves |= Globals.WhiteKingLongCastlingSquare;
                     }
@@ -282,16 +282,16 @@ namespace FishStock.Engine.Bitboards
                 kingSquare = BitOperations.TrailingZeroCount(position.BlackKing);
                 if ((position.CastlingRights & 4) != 0 && (position.All & Globals.BlackShortCastlingDangerSquares) == 0UL)
                 {
-                    if (AttackedSquareTest(whiteToMove, position, kingSquare, positionMinusKing)) return;
-                    if (!AttackedSquareTest(whiteToMove, position, 61, positionMinusKing) && !AttackedSquareTest(whiteToMove, position, 62, positionMinusKing))
+                    if (IsSquareAttacked(whiteToMove, position, kingSquare, positionMinusKing)) return;
+                    if (!IsSquareAttacked(whiteToMove, position, 61, positionMinusKing) && !IsSquareAttacked(whiteToMove, position, 62, positionMinusKing))
                     {
                         legalMoves |= Globals.BlackKingShortCastlingSquare;
                     }
                 }
                 if ((position.CastlingRights & 8) != 0 && (position.All & Globals.BlackLongCastlingEmptySquares) == 0UL)
                 {
-                    if (AttackedSquareTest(whiteToMove, position, kingSquare, positionMinusKing)) return;
-                    if (!AttackedSquareTest(whiteToMove, position, 58, positionMinusKing) && !AttackedSquareTest(whiteToMove, position, 59, positionMinusKing))
+                    if (IsSquareAttacked(whiteToMove, position, kingSquare, positionMinusKing)) return;
+                    if (!IsSquareAttacked(whiteToMove, position, 58, positionMinusKing) && !IsSquareAttacked(whiteToMove, position, 59, positionMinusKing))
                     {
                         legalMoves |= Globals.BlackKingLongCastlingSquare;
                     }

@@ -324,7 +324,7 @@ namespace FishStock.wwwroot.Controllers
         {
             ulong occupancy = s.Position.All;
             if (minusKing) occupancy &= ~(whiteToMove ? s.Position.WhiteKing : s.Position.BlackKing);
-            return s.Real.AttackedSquareTest(whiteToMove, s.Position, square, occupancy);
+            return s.Real.IsSquareAttacked(whiteToMove, s.Position, square, occupancy);
         }
 
         // Every square the given colour attacks, built by asking AttackedSquareTest about all 64 squares.
@@ -478,6 +478,204 @@ namespace FishStock.wwwroot.Controllers
             foreach (var line in mismatchLines) sb.AppendLine(line);
             if (mismatches > mismatchLines.Count) sb.AppendLine($"  ... and {mismatches - mismatchLines.Count} more");
 
+            return Content(sb.ToString(), "text/plain");
+        }
+        // ---------- FEN loader tests: visit /api/debug/fentest ----------
+
+        private static Pieces? TryLoad(string fen, out string? error, Pieces? into = null)
+        {
+            var p = into ?? new Pieces();
+            try { p.FENLoader(fen); error = null; return p; }
+            catch (Exception ex) { error = $"{ex.GetType().Name}: {ex.Message}"; return null; }
+        }
+
+        // Differences in the piece placement only
+        private static List<string> PieceDifferences(Pieces a, Pieces b)
+        {
+            var d = new List<string>();
+            void Cmp(string name, ulong x, ulong y) { if (x != y) d.Add($"{name}: 0x{x:X16} vs 0x{y:X16}"); }
+            Cmp("WhitePawns", a.WhitePawns, b.WhitePawns);
+            Cmp("WhiteKnights", a.WhiteKnights, b.WhiteKnights);
+            Cmp("WhiteBishops", a.WhiteBishops, b.WhiteBishops);
+            Cmp("WhiteRooks", a.WhiteRooks, b.WhiteRooks);
+            Cmp("WhiteQueens", a.WhiteQueens, b.WhiteQueens);
+            Cmp("WhiteKing", a.WhiteKing, b.WhiteKing);
+            Cmp("BlackPawns", a.BlackPawns, b.BlackPawns);
+            Cmp("BlackKnights", a.BlackKnights, b.BlackKnights);
+            Cmp("BlackBishops", a.BlackBishops, b.BlackBishops);
+            Cmp("BlackRooks", a.BlackRooks, b.BlackRooks);
+            Cmp("BlackQueens", a.BlackQueens, b.BlackQueens);
+            Cmp("BlackKing", a.BlackKing, b.BlackKing);
+            Cmp("White", a.White, b.White);
+            Cmp("Black", a.Black, b.Black);
+            Cmp("All", a.All, b.All);
+            for (int sq = 0; sq < 64; sq++)
+                if (a.PieceList[sq] != b.PieceList[sq]) d.Add($"PieceList[{SquareName(sq)}]: {a.PieceList[sq]} vs {b.PieceList[sq]}");
+            return d;
+        }
+
+        // Differences in everything the loader sets
+        private static List<string> StateDifferences(Pieces a, Pieces b)
+        {
+            var d = PieceDifferences(a, b);
+            if (a.WhiteToMove != b.WhiteToMove) d.Add($"WhiteToMove: {a.WhiteToMove} vs {b.WhiteToMove}");
+            if (a.CastlingRights != b.CastlingRights) d.Add($"CastlingRights: {a.CastlingRights} vs {b.CastlingRights}");
+            if (a.EnPassant != b.EnPassant) d.Add($"EnPassant: 0x{a.EnPassant:X16} vs 0x{b.EnPassant:X16}");
+            if (a.halfMoveClock != b.halfMoveClock) d.Add($"halfMoveClock: {a.halfMoveClock} vs {b.halfMoveClock}");
+            if (a.Key != b.Key) d.Add($"Key: 0x{a.Key:X16} vs 0x{b.Key:X16}");
+            return d;
+        }
+
+        [HttpGet("fentest")]
+        public IActionResult FenTest()
+        {
+            var sb = new StringBuilder();
+            int total = 0, passed = 0;
+            void Report(bool ok, string text, IEnumerable<string>? details = null)
+            {
+                total++;
+                if (ok) passed++;
+                sb.AppendLine($"{(ok ? "PASS" : "FAIL")}  {text}");
+                if (!ok && details != null)
+                    foreach (var line in details.Take(5)) sb.AppendLine($"      {line}");
+            }
+
+            // ---------- Part 1: piece placement, compared with the debug page's own parser ----------
+            // Needs: pieces placed on the correct squares, with White, Black, All and PieceList kept in step.
+            sb.AppendLine("Part 1: piece placement matches the debug parser");
+            var placementFens = new[]
+            {
+        ("Start position", "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"),
+        ("Kings in the a8 and h8 corners (catches a mirrored board)", "k6K/8/8/8/8/8/8/8 w - -"),
+        ("Kings in the a1 and h1 corners (catches a mirrored board)", "8/8/8/8/8/8/8/K6k w - -"),
+        ("Kiwipete", "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1"),
+        ("CPW position 3", "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1"),
+        ("CPW position 4", "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1"),
+        ("CPW position 5", "rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8"),
+        ("CPW position 6", "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10"),
+        ("Digits at the start and end of ranks", "4k2r/8/8/8/8/8/8/R3K3 w Qk -"),
+    };
+            foreach (var (name, fen) in placementFens)
+            {
+                var got = TryLoad(fen, out string? err);
+                if (got == null) { Report(false, name, new[] { $"loader threw {err}" }); continue; }
+                Build(fen, "", out Setup reference);
+                var diffs = PieceDifferences(got, reference.Position);
+                Report(diffs.Count == 0, name, diffs);
+            }
+            sb.AppendLine();
+
+            // ---------- Part 2: the other FEN fields ----------
+            // Needs: side to move, castling rights, en passant square and halfmove clock.
+            // The fullmove number is not checked because I don't know the name of your field.
+            sb.AppendLine("Part 2: side to move, castling, en passant, halfmove clock");
+            var fieldCases = new (string name, string fen, bool white, byte rights, ulong ep, ushort half)[]
+            {
+        ("Start, white to move, all rights", "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", true, 15, 0UL, 0),
+        ("Start, black to move", "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1", false, 15, 0UL, 0),
+        ("Rights K and q only (bits 1 and 8), halfmove 5", "r3k2r/8/8/8/8/8/8/R3K2R w Kq - 5 20", true, 1 | 8, 0UL, 5),
+        ("Rights Q and k only (bits 2 and 4)", "r3k2r/8/8/8/8/8/8/R3K2R w Qk - 0 1", true, 2 | 4, 0UL, 0),
+        ("No rights", "r3k2r/8/8/8/8/8/8/R3K2R w - - 0 1", true, 0, 0UL, 0),
+        ("En passant d6, white to move", "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 3", true, 0, 1UL << 43, 0),
+        ("En passant e3, black to move", "rnbqkbnr/ppp1pppp/8/8/3pP3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 3", false, 15, 1UL << 20, 0),
+        ("Black to move, halfmove 12", "4k3/8/8/8/8/8/8/4K3 b - - 12 40", false, 0, 0UL, 12),
+        ("Last two fields missing", "4k3/8/8/8/8/8/8/4K3 w - -", true, 0, 0UL, 0),
+        ("Only the piece field, no other fields", "4k3/8/8/8/8/8/8/4K3", true, 0, 0UL, 0),
+            };
+            foreach (var (fen, expected) in new[] { ("4k3/8/8/8/8/8/8/4K3 w - - 0 1", 1), ("4k3/8/8/8/8/8/8/4K3 b - - 12 40", 40), ("4k3/8/8/8/8/8/8/4K3 w - -", 1) })
+            {
+                var got = TryLoad(fen, out string? err);
+                Report(got != null && got.fullMoves == expected, $"Fullmove number {expected} from \"{fen}\"",
+                    new[] { got == null ? $"loader threw {err}" : $"fullMoves is {got.fullMoves}" });
+            }
+            foreach (var c in fieldCases)
+            {
+                var got = TryLoad(c.fen, out string? err);
+                if (got == null) { Report(false, c.name, new[] { $"loader threw {err}" }); continue; }
+                var diffs = new List<string>();
+                if (got.WhiteToMove != c.white) diffs.Add($"WhiteToMove: expected {c.white}, got {got.WhiteToMove}");
+                if (got.CastlingRights != c.rights) diffs.Add($"CastlingRights: expected {c.rights}, got {got.CastlingRights}");
+                if (got.EnPassant != c.ep) diffs.Add($"EnPassant: expected 0x{c.ep:X16}, got 0x{got.EnPassant:X16}");
+                if (got.halfMoveClock != c.half) diffs.Add($"halfMoveClock: expected {c.half}, got {got.halfMoveClock}");
+                Report(diffs.Count == 0, c.name, diffs);
+            }
+            sb.AppendLine();
+
+            // ---------- Part 3: the key ----------
+            // Needs: Key set at the end of loading to the full hash.
+            sb.AppendLine("Part 3: key");
+            string kings = "r3k2r/8/8/8/8/8/8/R3K2R";
+            void KeyCheck(string text, string fenA, string fenB, bool shouldMatch)
+            {
+                var a = TryLoad(fenA, out string? ea);
+                var b = TryLoad(fenB, out string? eb);
+                if (a == null || b == null) { Report(false, text, new[] { $"loader threw {ea ?? eb}" }); return; }
+                bool same = a.Key == b.Key;
+                Report(same == shouldMatch, text, new[] { $"keys 0x{a.Key:X16} and 0x{b.Key:X16} {(same ? "are equal" : "differ")}" });
+            }
+            KeyCheck("Same FEN twice gives the same key", $"{kings} w KQkq - 0 1", $"{kings} w KQkq - 0 1", true);
+            KeyCheck("White to move and black to move give different keys", $"{kings} w KQkq - 0 1", $"{kings} b KQkq - 0 1", false);
+            KeyCheck("Different castling rights give different keys", $"{kings} w KQkq - 0 1", $"{kings} w - - 0 1", false);
+            KeyCheck("Rights K and Q differ from rights k and q", $"{kings} w KQ - 0 1", $"{kings} w kq - 0 1", false);
+            KeyCheck("An en passant square changes the key", "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1", "4k3/8/8/3pP3/8/8/8/4K3 w - - 0 1", false);
+            KeyCheck("Halfmove and fullmove counters do not change the key", $"{kings} w KQkq - 0 1", $"{kings} w KQkq - 37 90", true);
+            KeyCheck("A different piece placement changes the key", "4k3/8/8/8/8/8/8/4K3 w - -", "4k3/8/8/8/8/8/8/3K4 w - -", false);
+            sb.AppendLine();
+
+            // ---------- Part 4: bad FENs must be rejected ----------
+            // Needs: validation. Each of these must throw. (Any exception type counts.)
+            sb.AppendLine("Part 4: invalid FENs are rejected");
+            var badFens = new (string name, string fen)[]
+            {
+        ("Empty string", ""),
+        ("Only 7 ranks", "8/8/8/8/8/8/4K3 w - -"),
+        ("9 ranks", "4k3/8/8/8/8/8/8/8/4K3 w - -"),
+        ("Rank adds up to 9 squares (digit)", "4k3/8/8/8/8/8/8/4K4 w - -"),
+        ("Rank adds up to 9 squares (pieces)", "4k3/8/8/8/8/8/8/RNBQKBNRR w - -"),
+        ("Rank adds up to 7 squares", "4k3/8/8/8/8/8/8/4K2 w - -"),
+        ("Unknown piece letter", "4k3/8/8/8/8/8/8/4X3 w - -"),
+        ("No kings", "8/8/8/8/8/8/8/8 w - -"),
+        ("No white king", "4k3/8/8/8/8/8/8/8 w - -"),
+        ("Two white kings", "4k3/8/8/8/8/8/8/K3K3 w - -"),
+        ("Only 7 ranks, both kings present", "4k3/8/8/8/8/8/4K3 w - -"),
+        ("Side to move is not w or b", "4k3/8/8/8/8/8/8/4K3 x - -"),
+            };
+            foreach (var (name, fen) in badFens)
+            {
+                var got = TryLoad(fen, out string? err);
+                Report(got == null, name, new[] { "no exception was thrown, the loader accepted it" });
+            }
+            sb.AppendLine();
+
+            // ---------- Part 5: reusing one object ----------
+            // Needs: ResetBoardState clears everything. Load a busy position, then a bare one, into the same object.
+            sb.AppendLine("Part 5: loading into an object that was used before");
+            string busy = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 7 30";
+            string bare = "4k3/8/8/8/8/8/8/4K3 b - - 2 5";
+            var reused = TryLoad(busy, out string? e1);
+            if (reused == null) Report(false, "Load the busy position first", new[] { $"loader threw {e1}" });
+            else
+            {
+                var again = TryLoad(bare, out string? e2, reused);
+                var fresh = TryLoad(bare, out string? e3);
+                if (again == null || fresh == null) Report(false, "Load the bare position into the used object", new[] { $"loader threw {e2 ?? e3}" });
+                else
+                {
+                    var diffs = StateDifferences(again, fresh);
+                    Report(diffs.Count == 0, "Busy position then bare position equals a fresh load of the bare position", diffs);
+                }
+            }
+            var reusedEp = TryLoad("4k3/8/8/3pP3/8/8/8/4K3 w KQ d6 0 1", out string? e4);
+            if (reusedEp != null)
+            {
+                var afterEp = TryLoad("4k3/8/8/8/8/8/8/4K3 w - - 0 1", out string? e5, reusedEp);
+                Report(afterEp != null && afterEp.EnPassant == 0UL && afterEp.CastlingRights == 0,
+                    "En passant square and castling rights from the previous FEN are cleared",
+                    new[] { afterEp == null ? $"loader threw {e5}" : $"EnPassant 0x{afterEp.EnPassant:X16}, CastlingRights {afterEp.CastlingRights}" });
+            }
+            sb.AppendLine();
+
+            sb.Insert(0, $"{passed} of {total} FEN loader checks passed\n\n");
             return Content(sb.ToString(), "text/plain");
         }
     }
