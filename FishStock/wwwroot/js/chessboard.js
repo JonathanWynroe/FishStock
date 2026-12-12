@@ -1,6 +1,8 @@
 ﻿let currentPiece = null;
 let whitesMove = true;
 let enPassantPawn = null; // the pawn that just double-stepped, if any
+let inCheck = false;
+let doubleCheck = false;
 const pieceInstances = new Map(); // DOM element -> instance
 const boardModel = Array.from({ length: 8 }, () => Array(8).fill(null));
 
@@ -133,6 +135,7 @@ function clearHighlights() {
 
 function moveValidation(selectedPiece, targetPiece, finalRow, finalCol) {
     if (targetPiece && targetPiece.colour === selectedPiece.colour) return false;
+    if (doubleCheck && selectedPiece.type !== 'king') return false;
     switch (selectedPiece.type) {
         case 'bishop': return selectedPiece.bishopMove(finalRow, finalCol, boardModel);
         case 'pawn': return selectedPiece.pawnMove(finalRow, finalCol, boardModel) ||
@@ -215,6 +218,8 @@ async function updateEngine() {
             body: JSON.stringify({ sideToMove: whitesMove ? 'white' : 'black', pieces: pieces })
         });
         const data = await response.json();
+        inCheck = data.inCheck;
+        doubleCheck = data.doubleCheck;
         console.log('Engine response', data);
     } catch (err) {
         console.error('Engine send failed', err);
