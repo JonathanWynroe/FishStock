@@ -28,6 +28,7 @@ namespace FishStock.wwwroot.Controllers
 
             var position = new Pieces();
             var attackedSquares = new Attackers();
+            var kingDanger = new Attackers();
             bool whiteInCheck;
             bool blackInCheck;
             bool doubleCheck;
@@ -40,11 +41,13 @@ namespace FishStock.wwwroot.Controllers
             {
                 if (p.Colour == "white")
                 {
+                    kingDanger.CreateWhite(p.CurrentRow, p.CurrentCol, p.Type, position.All & ~position.BlackKing);
                     attackedSquares.CreateWhite(p.CurrentRow, p.CurrentCol, p.Type, position.All);
                     attackedSquares.DoubleCheck(p.CurrentRow, p.CurrentCol, p.Type, position.All, position.BlackKing, "white");
                 }
                 else
                 {
+                    kingDanger.CreateBlack(p.CurrentRow, p.CurrentCol, p.Type, position.All & ~position.WhiteKing);
                     attackedSquares.CreateBlack(p.CurrentRow, p.CurrentCol, p.Type, position.All);
                     attackedSquares.DoubleCheck(p.CurrentRow, p.CurrentCol, p.Type, position.All, position.WhiteKing, "black");
                 }
@@ -52,7 +55,6 @@ namespace FishStock.wwwroot.Controllers
             position.ChangeSideToMove(state.SideToMove);
 
             whiteInCheck = (attackedSquares.Black & position.WhiteKing) != 0UL;
-
             blackInCheck = (attackedSquares.White & position.BlackKing) != 0UL;
             //This logic works as max checking pieces are two so an empty XOR board of
             //all possible attackers and an inCheck king will always be in double check
