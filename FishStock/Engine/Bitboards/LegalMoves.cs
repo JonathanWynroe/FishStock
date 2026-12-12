@@ -1,13 +1,27 @@
 ﻿using FishStock.Engine.Board;
 using FishStock.Engine.Move_Generation;
 using FishStock.Engine.Moves;
-using System.ComponentModel;
 using System.Numerics;
+using System.Reflection.Emit;
 
 namespace FishStock.Engine.Bitboards
 {
     public class LegalMoves
     {
+        public void NewPopulatedMoveList(bool whiteToMove, Pieces position, MoveList listOfMoves)
+        {
+            listOfMoves.Clear();
+            ulong checkMask = GenerateCheckMask(whiteToMove, position);
+            int kingSquare = BitOperations.TrailingZeroCount(whiteToMove ? position.WhiteKing : position.BlackKing);
+            ulong pinnedPieces = position.Pinned(whiteToMove, kingSquare); 
+            Knight(whiteToMove, position, checkMask, pinnedPieces, listOfMoves);
+            Rook(whiteToMove, position, checkMask, pinnedPieces, listOfMoves, kingSquare);
+            Bishop(whiteToMove, position, checkMask, pinnedPieces, listOfMoves, kingSquare);
+            Queen(whiteToMove, position, checkMask, pinnedPieces, listOfMoves, kingSquare);
+            Pawn(whiteToMove, position, checkMask, pinnedPieces, listOfMoves, kingSquare);
+            Castle(whiteToMove, position, listOfMoves);
+            King(whiteToMove, position, listOfMoves);
+        }
         public UInt64 GenerateCheckMask(bool whiteToMove, Pieces position)
         {
             int kingSquare = -1;
@@ -63,21 +77,6 @@ namespace FishStock.Engine.Bitboards
             }
             return false;
         }
-        public UInt64[] Pinned(bool whiteToMove, Pieces position)
-        {
-            int kingSquare = whiteToMove ? BitOperations.TrailingZeroCount(position.WhiteKing) : BitOperations.TrailingZeroCount(position.BlackKing);
-            UInt64[] pinnedPieces = position.Pinned(whiteToMove, kingSquare);
-            UInt64[] pinnedPieceMoves = new UInt64[64];
-            for (int i = 0; i < 64; i++)
-            {
-                if (pinnedPieces[i] != 0UL)
-                {
-                    //Add the moves of the pinned piece to the index corresponding to the square in pinnedPieceMoves
-                    pinnedPieceMoves[BitOperations.TrailingZeroCount(pinnedPieces[i])] = InitialiseMoves.Between(kingSquare, i) | (1UL << i);
-                }
-            }
-            return pinnedPieceMoves;
-        }
 
         public void King(bool whiteToMove, Pieces position, MoveList listOfMoves)
         {
@@ -108,7 +107,7 @@ namespace FishStock.Engine.Bitboards
             }
         }
 
-        public void Knight(bool whiteToMove, Pieces position, ulong checkMask, ulong[] pinnedPieces, MoveList listOfMoves)
+        public void Knight(bool whiteToMove, Pieces position, ulong checkMask, ulong pinnedPieces, MoveList listOfMoves)
         {
             ulong knightSquares = whiteToMove ? position.WhiteKnights : position.BlackKnights;
             ulong sameColourPieces = whiteToMove ? position.White : position.Black;
@@ -117,13 +116,13 @@ namespace FishStock.Engine.Bitboards
             {
                 int knightSquare = BitOperations.TrailingZeroCount(knightSquares);
                 // A pinned knight can never move
-                if (pinnedPieces[knightSquare] == 0UL)
+                if (((1UL << knightSquare) & pinnedPieces) == 0UL)
                     listOfMoves.AddPiece(knightSquare, InitialiseMoves.Knight(knightSquare) & ~sameColourPieces & checkMask, enemy);
                 knightSquares &= knightSquares - 1;
             }
         }
 
-        public void Rook(bool whiteToMove, Pieces position, ulong checkMask, ulong[] pinnedPieces, MoveList listOfMoves)
+        public void Rook(bool whiteToMove, Pieces position, ulong checkMask, ulong pinnedPieces, MoveList listOfMoves, int kingSquare)
         {
             ulong rookSquares = whiteToMove ? position.WhiteRooks : position.BlackRooks;
             ulong sameColourPieces = whiteToMove ? position.White : position.Black;
@@ -132,13 +131,13 @@ namespace FishStock.Engine.Bitboards
             {
                 int rookSquare = BitOperations.TrailingZeroCount(rookSquares);
                 ulong destinations = InitialiseMoves.Rook(rookSquare, position.All) & ~sameColourPieces & checkMask;
-                if (pinnedPieces[rookSquare] != 0UL) destinations &= pinnedPieces[rookSquare];
+                if (((1UL << rookSquare) & pinnedPieces) != 0UL) destinations &= InitialiseMoves.Line(kingSquare, rookSquare);
                 listOfMoves.AddPiece(rookSquare, destinations, enemy);
                 rookSquares &= rookSquares - 1;
             }
         }
 
-        public void Bishop(bool whiteToMove, Pieces position, ulong checkMask, ulong[] pinnedPieces, MoveList listOfMoves)
+        public void Bishop(bool whiteToMove, Pieces position, ulong checkMask, ulong pinnedPieces, MoveList listOfMoves, int kingSquare)
         {
             ulong bishopSquares = whiteToMove ? position.WhiteBishops : position.BlackBishops;
             ulong sameColourPieces = whiteToMove ? position.White : position.Black;
@@ -147,13 +146,13 @@ namespace FishStock.Engine.Bitboards
             {
                 int bishopSquare = BitOperations.TrailingZeroCount(bishopSquares);
                 ulong destinations = InitialiseMoves.Bishop(bishopSquare, position.All) & ~sameColourPieces & checkMask;
-                if (pinnedPieces[bishopSquare] != 0UL) destinations &= pinnedPieces[bishopSquare];
+                if (((1UL << bishopSquare) & pinnedPieces) != 0UL) destinations &= InitialiseMoves.Line(kingSquare, bishopSquare);
                 listOfMoves.AddPiece(bishopSquare, destinations, enemy);
                 bishopSquares &= bishopSquares - 1;
             }
         }
 
-        public void Queen(bool whiteToMove, Pieces position, ulong checkMask, ulong[] pinnedPieces, MoveList listOfMoves)
+        public void Queen(bool whiteToMove, Pieces position, ulong checkMask, ulong pinnedPieces, MoveList listOfMoves, int kingSquare)
         {
             ulong queenSquares = whiteToMove ? position.WhiteQueens : position.BlackQueens;
             ulong sameColourPieces = whiteToMove ? position.White : position.Black;
@@ -162,12 +161,12 @@ namespace FishStock.Engine.Bitboards
             {
                 int queenSquare = BitOperations.TrailingZeroCount(queenSquares);
                 ulong destinations = InitialiseMoves.Queen(queenSquare, position.All) & ~sameColourPieces & checkMask;
-                if (pinnedPieces[queenSquare] != 0UL) destinations &= pinnedPieces[queenSquare];
+                if (((1UL << queenSquare) & pinnedPieces) != 0UL) destinations &= InitialiseMoves.Line(kingSquare, queenSquare);
                 listOfMoves.AddPiece(queenSquare, destinations, enemy);
                 queenSquares &= queenSquares - 1;
             }
         }
-        public void Pawn(bool whiteToMove, Pieces position, ulong checkMask, ulong[] pinnedPieces, MoveList listOfMoves)
+        public void Pawn(bool whiteToMove, Pieces position, ulong checkMask, ulong pinnedPieces, MoveList listOfMoves, int kingSquare)
         {
             ulong pawnSquares = whiteToMove ? position.WhitePawns : position.BlackPawns;
             ulong enemy = whiteToMove ? position.Black : position.White;
@@ -188,11 +187,11 @@ namespace FishStock.Engine.Bitboards
                     enPassant = position.EnPassant;
 
                 // A pinned pawn may only move along its pin line
-                if (pinnedPieces[pawnSquare] != 0UL)
+                if (((1UL << pawnSquare) & pinnedPieces) != 0UL)
                 {
-                    pushes &= pinnedPieces[pawnSquare];
-                    captures &= pinnedPieces[pawnSquare];
-                    enPassant &= pinnedPieces[pawnSquare];
+                    pushes &= InitialiseMoves.Line(kingSquare, pawnSquare);
+                    captures &= InitialiseMoves.Line(kingSquare, pawnSquare);
+                    enPassant &= InitialiseMoves.Line(kingSquare, pawnSquare);
                 }
 
                 // Double pushes land two ranks ahead of a pawn on its start rank
