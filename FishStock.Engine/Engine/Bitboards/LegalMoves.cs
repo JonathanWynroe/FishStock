@@ -7,7 +7,7 @@ namespace FishStock.Engine.Bitboards
 {
     public class LegalMoves
     {
-        public void NewPopulatedMoveList(bool whiteToMove, Pieces position, MoveList listOfMoves)
+        public void CreateNewMoveList(bool whiteToMove, Pieces position, MoveList listOfMoves)
         {
             listOfMoves.Clear();
             ulong checkMask = GenerateCheckMask(whiteToMove, position);
@@ -24,7 +24,6 @@ namespace FishStock.Engine.Bitboards
         public UInt64 GenerateCheckMask(bool whiteToMove, Pieces position)
         {
             int kingSquare = -1;
-            int i = 0;
             UInt64 legalMoves = 0UL;
             UInt64 knightCheckers = 0UL;
             UInt64 pawnCheckers = 0UL;
@@ -95,6 +94,10 @@ namespace FishStock.Engine.Bitboards
                 destinations = InitialiseMoves.King(kingSquare) & ~position.Black;
                 oppositeColourPieces = position.White;
             }
+
+            //For each legal move, check if the square is attacked using a bitboard containing every attacked square and
+            //every piece except the king...
+            //So sliding pieces like rooks, bishops and queens attacks go through the king so it cannot move onto an attacked line
             while (destinations != 0UL)
             {
                 int to = BitOperations.TrailingZeroCount(destinations);
@@ -111,6 +114,7 @@ namespace FishStock.Engine.Bitboards
             ulong knightSquares = whiteToMove ? position.WhiteKnights : position.BlackKnights;
             ulong sameColourPieces = whiteToMove ? position.White : position.Black;
             ulong enemy = whiteToMove ? position.Black : position.White;
+
             while (knightSquares != 0UL)
             {
                 int knightSquare = BitOperations.TrailingZeroCount(knightSquares);
@@ -126,6 +130,9 @@ namespace FishStock.Engine.Bitboards
             ulong rookSquares = whiteToMove ? position.WhiteRooks : position.BlackRooks;
             ulong sameColourPieces = whiteToMove ? position.White : position.Black;
             ulong enemy = whiteToMove ? position.Black : position.White;
+
+            //For each legal move, check if the square is attacked using a bitboard containing every attacked square
+            //And if the rook is pinned, if so, then remove every move but the pin line
             while (rookSquares != 0UL)
             {
                 int rookSquare = BitOperations.TrailingZeroCount(rookSquares);
@@ -141,6 +148,9 @@ namespace FishStock.Engine.Bitboards
             ulong bishopSquares = whiteToMove ? position.WhiteBishops : position.BlackBishops;
             ulong sameColourPieces = whiteToMove ? position.White : position.Black;
             ulong enemy = whiteToMove ? position.Black : position.White;
+
+            //For each legal move, check if the square is attacked using a bitboard containing every attacked square
+            //And if the bishop is pinned, if so, then remove every move but the pin line
             while (bishopSquares != 0UL)
             {
                 int bishopSquare = BitOperations.TrailingZeroCount(bishopSquares);
@@ -156,6 +166,9 @@ namespace FishStock.Engine.Bitboards
             ulong queenSquares = whiteToMove ? position.WhiteQueens : position.BlackQueens;
             ulong sameColourPieces = whiteToMove ? position.White : position.Black;
             ulong enemy = whiteToMove ? position.Black : position.White;
+
+            //For each legal move, check if the square is attacked using a bitboard containing every attacked square
+            //And if the queen is pinned, if so, then remove every move but the pin line
             while (queenSquares != 0UL)
             {
                 int queenSquare = BitOperations.TrailingZeroCount(queenSquares);
@@ -169,6 +182,8 @@ namespace FishStock.Engine.Bitboards
         {
             ulong pawnSquares = whiteToMove ? position.WhitePawns : position.BlackPawns;
             ulong enemy = whiteToMove ? position.Black : position.White;
+
+            //Add pawn attacks, pawn pushes, check for en-passant, double pushes and promotions
             while (pawnSquares != 0UL)
             {
                 int pawnSquare = BitOperations.TrailingZeroCount(pawnSquares);
@@ -203,7 +218,7 @@ namespace FishStock.Engine.Bitboards
                 if (whiteToMove && pawnSquare / 8 == 6) promotionSquare = 1UL << (pawnSquare + 8);
                 else if (!whiteToMove && pawnSquare / 8 == 1) promotionSquare = 1UL << (pawnSquare - 8);
 
-
+                // Add all the promotion options and possibly capture-promotions combinations
                 if (promotionSquare != 0UL)
                 {
                     listOfMoves.Add(pawnSquare, pushes, 8);
@@ -229,6 +244,10 @@ namespace FishStock.Engine.Bitboards
                 pawnSquares &= pawnSquares - 1;
             }
         }
+
+        //A function for a very rare edge case when a pawn taking with en-passant would create a discovered check,
+        //Removing two pawns from one rank, a case which can only happen in this one scenario.
+        //Efficiency doesn't matter too much as it's so rare it will hardly hinder move generation speeds when it's called
         public bool EnPassantIntoCheck(bool whiteToMove, Pieces position, ulong pawnSquare)
         {
             int kingSquare;
@@ -257,6 +276,7 @@ namespace FishStock.Engine.Bitboards
             {
                 positionMinusKing = position.All & ~position.WhiteKing;
                 kingSquare = BitOperations.TrailingZeroCount(position.WhiteKing);
+                //White short castle, checking for only attacked squares
                 if((position.CastlingRights & 1) != 0 && (position.All & Globals.WhiteShortCastlingDangerSquares) == 0UL)
                 {
                     if (IsSquareAttacked(whiteToMove, position, kingSquare, positionMinusKing)) return;
@@ -265,6 +285,7 @@ namespace FishStock.Engine.Bitboards
                         legalMoves |= Globals.WhiteKingShortCastlingSquare;
                     }
                 }
+                //White long castle, checking for b,c,d empty and c,d unattacked
                 if((position.CastlingRights & 2) != 0 && (position.All & Globals.WhiteLongCastlingEmptySquares) == 0UL)
                 {
                     if (IsSquareAttacked(whiteToMove, position, kingSquare, positionMinusKing)) return;
@@ -278,6 +299,7 @@ namespace FishStock.Engine.Bitboards
             {
                 positionMinusKing = position.All & ~position.BlackKing;
                 kingSquare = BitOperations.TrailingZeroCount(position.BlackKing);
+                //Black short castle, checking for only attacked squares
                 if ((position.CastlingRights & 4) != 0 && (position.All & Globals.BlackShortCastlingDangerSquares) == 0UL)
                 {
                     if (IsSquareAttacked(whiteToMove, position, kingSquare, positionMinusKing)) return;
@@ -286,6 +308,7 @@ namespace FishStock.Engine.Bitboards
                         legalMoves |= Globals.BlackKingShortCastlingSquare;
                     }
                 }
+                //White long castle, checking for b,c,d empty and c,d unattacked
                 if ((position.CastlingRights & 8) != 0 && (position.All & Globals.BlackLongCastlingEmptySquares) == 0UL)
                 {
                     if (IsSquareAttacked(whiteToMove, position, kingSquare, positionMinusKing)) return;

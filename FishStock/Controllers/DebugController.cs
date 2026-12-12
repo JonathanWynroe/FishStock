@@ -1191,7 +1191,7 @@ namespace FishStock.wwwroot.Controllers
         {
             bool white = pos.WhiteToMove;
             var list = new MoveList();
-            Legal.NewPopulatedMoveList(white, pos, list);
+            Legal.CreateNewMoveList(white, pos, list);
             int kingSquare = KingSquare(pos, white);
             var moves = new List<Move>(list.LegalMovesCount);
             for (int i = 0; i < list.LegalMovesCount; i++) moves.Add(list.AllMoves[i]);

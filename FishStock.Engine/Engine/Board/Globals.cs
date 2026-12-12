@@ -1,5 +1,6 @@
 ﻿namespace FishStock.Engine.Board
 {
+    //Contains all constants or enumerables that I may need on hand
     public static class Globals
     {
         public enum PieceType : byte

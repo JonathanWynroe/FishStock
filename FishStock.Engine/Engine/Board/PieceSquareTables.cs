@@ -1,14 +1,9 @@
 ﻿namespace FishStock.Engine.Evaluation
 {
-    // Piece-square tables from the Eclipse piece-square pattern image (net 8FD0CD61B2, Lichess Big3 Resolved).
-    // Values are the RAW image values (the network's own units, not centipawns): offsets above/below each piece's pooled mean.
-    // Layout: square numbering a1 = 0. Each table lists rank 1 first (a1 b1 ... h1), then rank 2 ... rank 8 last, so index = square.
-    // Orientation: white's point of view. A white piece on square s reads Table[s]; a black piece on square s reads Table[s ^ 56].
-    // Pawn ranks 1 and 8 are 0 and never read. The king table is a single middlegame-style table (no endgame king table).
     public static class PieceSquareTables
     {
         // Pooled piece means printed in each image title, indexed like Globals.PieceType (Pawn 0 ... King 5).
-        // Value of a piece on a square = Material[type] + Table[square]. Raw units: a pawn is about 324, not 100.
+        // Value of a piece on a square = Material[type] + Table[square].
         public static readonly int[] Material = { 324, 994, 1072, 1392, 1845, -16 };
         public static readonly int MateScore = 100000;
         // Pawn (324)

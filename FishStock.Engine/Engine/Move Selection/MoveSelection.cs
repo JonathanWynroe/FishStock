@@ -19,6 +19,7 @@ namespace FishStock.Engine.Move_Selection
         private bool StopSearch { get; set; }
         public MoveSelection()
         {
+            Timer = new Stopwatch();
             ML = new MoveList[128];
             Moves = new LegalMoves();
             Position = new Pieces();
@@ -53,7 +54,7 @@ namespace FishStock.Engine.Move_Selection
 
             if (depthleft == 0) return Eval.Evaluate(Position); //Quiesce(alpha, beta); later
 
-            Moves.NewPopulatedMoveList(Position.WhiteToMove, Position, ML[ply]);
+            Moves.CreateNewMoveList(Position.WhiteToMove, Position, ML[ply]);
 
             if (ML[ply].LegalMovesCount == 0)
             {
@@ -80,7 +81,7 @@ namespace FishStock.Engine.Move_Selection
         }
         public (int, Move?) RootMove(int depth)
         {
-            Moves.NewPopulatedMoveList(Position.WhiteToMove, Position, ML[0]);
+            Moves.CreateNewMoveList(Position.WhiteToMove, Position, ML[0]);
             MoveList rootMoves = ML[0];
 
             if(rootMoves.LegalMovesCount == 0)

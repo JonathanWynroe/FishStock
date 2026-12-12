@@ -35,7 +35,7 @@
         }
         public static UInt64[] CreateAllBlockerBitboards(UInt64 movementMask)
         {
-            List<int> moveSquareIndicies = new();
+            List<int> moveSquareIndicies = [];
             for (int i = 0; i < 64; i++)
             {
                 if (((movementMask >> i) & 1) == 1)
@@ -55,7 +55,6 @@
             }
             return blockerBitboards;
         }
-
         public static UInt64 BishopMask(int square)
         {
             UInt64 result = 0UL;

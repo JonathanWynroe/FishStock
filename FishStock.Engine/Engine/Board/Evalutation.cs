@@ -12,11 +12,13 @@ namespace FishStock.Engine.Board
         public int Evaluate(Pieces position)
         {
             int totalEval;
+            //Setup an array for easy enumeration
             ulong[] pieceBitboards =
             [
                 position.WhitePawns, position.WhiteKnights, position.WhiteBishops, position.WhiteRooks, position.WhiteQueens, position.WhiteKing,
                 position.BlackPawns, position.BlackKnights, position.BlackBishops, position.BlackRooks, position.BlackQueens, position.BlackKing
             ];
+            //Add all the evals for each piece bitboard
             for (int i = 0; i < pieceBitboards.Length; i++)
             {
                 while (pieceBitboards[i] != 0UL)

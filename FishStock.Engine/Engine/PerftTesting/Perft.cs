@@ -29,7 +29,7 @@ namespace FishStock.Engine.PerftTesting
             if (depth == 1) 
             {
                 //Create the final movelist
-                Moves.NewPopulatedMoveList(Position.WhiteToMove, Position, MoveLists[ply]);
+                Moves.CreateNewMoveList(Position.WhiteToMove, Position, MoveLists[ply]);
                 //Return the first count
                 return (ulong)MoveLists[ply].LegalMovesCount;
             }
@@ -37,7 +37,7 @@ namespace FishStock.Engine.PerftTesting
             {
                 ulong totalMoveCount = 0;
                 //Create a new move list for this depth
-                Moves.NewPopulatedMoveList(Position.WhiteToMove, Position, MoveLists[ply]);
+                Moves.CreateNewMoveList(Position.WhiteToMove, Position, MoveLists[ply]);
                 //Loop through each half-move in MoveLists
                 for (int i = 0; i < MoveLists[ply].LegalMovesCount; i++)
                 {

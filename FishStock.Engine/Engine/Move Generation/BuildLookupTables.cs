@@ -23,8 +23,8 @@ namespace FishStock.Engine.Move_Generation
                 // "questions" the table needs an answer for.
                 UInt64[] allBlockerBitboards = MagicMethods.CreateAllBlockerBitboards(entry.Mask);
 
-                // The table itself: one slot for each arrangement. RBits[square] is how many mask
-                // squares this square has, so (1 << bits) is 2^bits slots.
+                // ATTACKS: contains one slot for each arrangement. RBits[square] is how many mask
+                // squares this square has, so (1 << bits) has 2^bits slots.
                 entry.Attacks = new UInt64[1 << MagicMethods.RBits[square]];
 
                 // MAGIC: a special number found in advance by trial and error (stored in
@@ -36,8 +36,8 @@ namespace FishStock.Engine.Move_Generation
                 // number small enough to be a slot number in the table.
                 entry.Shift = 64 - MagicMethods.RBits[square];
 
-                // Fill the table. For every arrangement, work out the answer the slow, simple way
-                // (CreateAllMoves.Rook walks outwards in each direction until it hits a piece) and
+                // Fill the table. For every uniquely blocked path, work out the answer the slow, simple way
+                // (CreateAllMoves.Rook "walks" outwards in each direction until it hits a piece) and
                 // store it in the slot that arrangement maps to.
                 //
                 // During play, InitialiseMoves.Rook repeats the same steps on the real board:
@@ -50,7 +50,7 @@ namespace FishStock.Engine.Move_Generation
             }
             return entries;
         }
-
+        //Read Rook() for a more detailed description
         public static MagicEntry[] Bishop()
         {
             // One entry per square.
