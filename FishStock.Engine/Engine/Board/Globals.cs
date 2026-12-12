@@ -1,4 +1,5 @@
-﻿namespace FishStock.Engine.Board
+﻿
+namespace FishStock.Engine.Board
 {
     //Contains all constants or enumerables that I may need on hand
     public static class Globals
@@ -29,6 +30,19 @@
             PromoteRookCapture = 13,
             PromoteBishopCapture = 14,
             PromoteKnightCapture = 15
+        }
+        public static Flags FindFlag(bool whiteToMove, byte from, byte to, PieceType piece)
+        {
+            if (whiteToMove)
+            {
+                if (piece == PieceType.Pawn && to - from == 16) return Flags.DoublePush;
+            }
+            else
+            {
+
+            }
+
+            return Flags.Quiet;
         }
         public const UInt64 rank1 = 0x00000000000000FF;
         public const UInt64 rank2 = 0x000000000000FF00;
