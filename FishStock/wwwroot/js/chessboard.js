@@ -56,27 +56,29 @@ document.querySelectorAll('.square').forEach(square => {
         const targetSquare = e.currentTarget;
         const finalRow = Number(targetSquare.dataset.row);
         const finalCol = Number(targetSquare.dataset.col);
+      
 
         const movingElement = currentPiece;
         const movingInstance = pieceInstances.get(movingElement);
+        const fromCol = movingInstance.currentCol;
         if (!movingInstance) return;
         const targetInstance = boardModel[finalRow][finalCol];
 
-        if (!moveValidation(movingInstance, targetInstance, finalRow, finalCol)) return;
+        if (!moveValidation(movingInstance, targetInstance, finalRow, finalCol)) return;       
 
         capturePiece(targetInstance, finalRow, finalCol);
+        updatePosition(movingInstance, finalRow, finalCol, targetSquare);
 
-        updatePosition(movingElement, movingInstance, finalRow, finalCol, movingInstance.currentRow, movingInstance.currentCol, targetSquare);
-        
-        if (movingInstance.type === 'pawn') {
-            if ((movingInstance.colour === 'white' && finalRow === 7) ||
-                (movingInstance.colour === 'black' && finalRow === 0)) {
-                showPromotion(movingElement, movingInstance);
-                return;
-            }
+        if (movingInstance.type === 'king' && Math.abs(finalCol - fromCol) === 2) {
+            castle(finalRow, finalCol);
         }
         
-        castleCheck(movingInstance);
+        if (canPromote(movingInstance, finalRow)) {
+            showPromotion(movingElement, movingInstance);
+            return;
+        }
+
+    
 
         resetEnPassent();
 
@@ -88,14 +90,12 @@ document.querySelectorAll('.square').forEach(square => {
         updateEngine();
     }
 });
+function canPromote(movingInstance, finalRow) {
+    return (movingInstance.type === 'pawn' && ((movingInstance.colour === 'white' && finalRow === 7) || (movingInstance.colour === 'black' && finalRow === 0)))
+}
 function didAPawnDoubleStep(movingInstance) {
     if (movingInstance.doubleStep) {
         movingInstance.enPassentCurrent = true;
-    }
-}
-function castleCheck(movingInstance) {
-    if (movingInstance?.shortCastled || movingInstance?.longCastled) {
-        castle(movingInstance, boardModel);
     }
 }
 function capturePiece(targetInstance, finalRow, finalCol) {
@@ -107,9 +107,9 @@ function capturePiece(targetInstance, finalRow, finalCol) {
         }
     }
 }
-function updatePosition(movingElement, movingInstance, finalRow, finalCol, originalRow, originalCol, targetSquare) {
+function updatePosition(movingInstance, finalRow, finalCol, targetSquare) {
     // clear origin in model
-    boardModel[originalRow][originalCol] = null;
+    boardModel[movingInstance.currentRow][movingInstance.currentCol] = null;
 
     // update the instance coordinates
     movingInstance.setPosition(finalRow, finalCol);
@@ -118,49 +118,18 @@ function updatePosition(movingElement, movingInstance, finalRow, finalCol, origi
     boardModel[finalRow][finalCol] = movingInstance;
 
     // update visual model
-    targetSquare.appendChild(movingElement);
+    targetSquare.appendChild(movingInstance.element);
 
     if (movingInstance.isFirstMove) {
         movingInstance.isFirstMove = false;
     }
 }
-function castle(movingInstance, boardModel) {
-    let rookOriginalRow;
-    let rookOriginalCol;
-    let rookFinalRow;
-    let rookFinalCol;
-    if (movingInstance.shortCastled) {
-        if (movingInstance.colour === 'white') {
-            rookOriginalRow = movingInstance.originalRow;
-            rookOriginalCol = 7;
-            rookFinalRow = movingInstance.originalRow;
-            rookFinalCol = 5;
-        }
-        if (movingInstance.colour === 'black') {
-            rookOriginalRow = 7;
-            rookOriginalCol = 7;
-            rookFinalRow = 7;
-            rookFinalCol = 5;
-        }
-    }
-    if (movingInstance.longCastled) {
-        if (movingInstance.colour === 'white') {
-            rookOriginalRow = movingInstance.originalRow;
-            rookOriginalCol = 0;
-            rookFinalRow = movingInstance.originalRow;
-            rookFinalCol = 3;
-        }
-        if (movingInstance.colour === 'black') {
-            rookOriginalRow = movingInstance.originalRow;
-            rookOriginalCol = 0;
-            rookFinalRow = movingInstance.originalRow;
-            rookFinalCol = 3;
-        }
-    }
-    const rookInstance = boardModel[rookOriginalRow][rookOriginalCol];
-    const rookElement = rookInstance && rookInstance.element;
-    const rookTargetSquare = document.querySelector(`.square[data-row="${rookFinalRow}"][data-col="${rookFinalCol}"]`);
-    updatePosition(rookElement, rookInstance, rookFinalRow, rookFinalCol, rookOriginalRow, rookOriginalCol, rookTargetSquare);
+function castle(row, kingCol) {
+    const shortCastle = kingCol === 6;
+    const rook = boardModel[row][shortCastle ? 7 : 0];
+    const rookCol = shortCastle ? 5 : 3;
+    const square = document.querySelector(`.square[data-row="${row}"][data-col="${rookCol}"]`);
+    updatePosition(rook, row, rookCol, square);
 }
 function resetEnPassent() {
     for (const [, instance] of pieceInstances) {
@@ -199,28 +168,26 @@ function moveValidation(selectedPiece, targetPiece, finalRow, finalCol) {
         return selectedPiece.rookMove(finalRow, finalCol, boardModel, false);
     }
     if (selectedPiece.type === 'king') {
-        if (selectedPiece.colour === 'white') return selectedPiece.kingMove(finalRow, finalCol) || selectedPiece.castleShort(finalRow, finalCol, boardModel, boardModel[0][7]) || selectedPiece.castleLong(finalRow, finalCol, boardModel, boardModel[0][0]);
-        if (selectedPiece.colour === 'black') return selectedPiece.kingMove(finalRow, finalCol) || selectedPiece.castleShort(finalRow, finalCol, boardModel, boardModel[7][7]) || selectedPiece.castleLong(finalRow, finalCol, boardModel, boardModel[7][0]);        
+        return selectedPiece.kingMove(finalRow, finalCol) || selectedPiece.canCastle(finalRow, finalCol, boardModel)
     }
     return false;
 }
 
 function showPromotion(movingElement, movingInstance) {
     console.log('showPromotion called for', movingInstance);
-    // build overlay
     const overlay = document.createElement('div');
     overlay.className = 'promo-overlay';
     const box = document.createElement('div');
     box.className = 'promo-box';
 
     const choices = ['queen', 'rook', 'bishop', 'knight'];
-    const colorSuffix = movingInstance.colour === 'white' ? 'w' : 'b';
+    const colourSuffix = movingInstance.colour === 'white' ? 'w' : 'b';
 
     choices.forEach(choice => {
         const btn = document.createElement('div');
         btn.className = 'promo-choice';
         const img = document.createElement('img');
-        img.src = `/images/${choice}-${colorSuffix}.svg`;
+        img.src = `/images/${choice}-${colourSuffix}.svg`;
         img.alt = choice;
         btn.appendChild(img);
 
@@ -238,8 +205,8 @@ function showPromotion(movingElement, movingInstance) {
 function applyPromotion(movingElement, movingInstance, choice) {
 
     movingElement.dataset.typeofpiece = choice;
-    const colorSuffix = movingInstance.colour === 'white' ? 'w' : 'b';
-    movingElement.src = `/images/${choice}-${colorSuffix}.svg`;
+    const colourSuffix = movingInstance.colour === 'white' ? 'w' : 'b';
+    movingElement.src = `/images/${choice}-${colourSuffix}.svg`;
 
 
     const promoted = new Piece(movingElement, movingInstance.currentRow, movingInstance.currentCol);
@@ -264,8 +231,6 @@ async function updateEngine() {
         pieces.push({
             type: instance.type,
             colour: instance.colour,
-            originalRow: instance.originalRow,
-            originalCol: instance.originalCol,
             currentRow: instance.currentRow,
             currentCol: instance.currentCol,
             isFirstMove: !!instance.isFirstMove,

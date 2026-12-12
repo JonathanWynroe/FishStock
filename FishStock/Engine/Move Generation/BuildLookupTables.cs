@@ -48,7 +48,7 @@ namespace FishStock.Engine.Move_Generation
             UInt64[] entries = new UInt64[64];
             for (int square = 0; square < 64; square++)
             {
-                entries[square] = CreateAllMoves.Knight(square, 0UL);
+                entries[square] = CreateAllMoves.Knight(square);
             }
             return entries;
         }
@@ -57,7 +57,7 @@ namespace FishStock.Engine.Move_Generation
             UInt64[] entries = new UInt64[64];
             for (int square = 0; square < 64; square++)
             {
-                entries[square] = CreateAllMoves.King(square, 0UL);
+                entries[square] = CreateAllMoves.King(square);
             }
             return entries;
         }
