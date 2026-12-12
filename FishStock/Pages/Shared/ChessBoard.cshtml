@@ -1,0 +1,88 @@
+﻿@page
+@model FishStock.Pages.Shared.ChessBoardModel
+@{
+    ViewData["Title"] = "Board";
+}
+
+<html>
+<head>
+    <title>Chess</title>
+    <link rel="stylesheet" href="~/css/StyleSheet.css">
+</head>
+<body>
+    <header style="background-color: rgb(182, 217, 248);">
+        <h1>FishStock</h1>
+    </header>
+    
+    <div class="chessboard-container">
+        @for (int row = 0; row < 8; row++)
+        {
+            @for (int col = 0; col < 8; col++)
+            {
+                bool isLight = (row + col) % 2 == 0;
+                <div class="square @(isLight ? "light" : "dark")" data-row="@row" data-col="@col">
+                    @if (row == 7)
+                    {
+                        @if (col == 0 || col == 7)
+                        {
+                            <img src="~/images/rook-b.svg" alt="BlackRook" class="piece" data-color = "black" data-typeOfPiece="rook" />
+                        }
+                        @if (col == 1 || col == 6)
+                        {
+                            <img src="~/images/knight-b.svg" alt="BlackKnight" class="piece" data-color="black" data-typeOfPiece="knight" />
+                        }
+                        @if (col == 2 || col == 5)
+                        {
+                            <img src="~/images/bishop-b.svg" alt="BlackBishop" class="piece" data-color="black" data-typeOfPiece="bishop" />
+                        }
+                        @if (col == 3)
+                        {
+                            <img src="~/images/queen-b.svg" alt="BlackQueen" class="piece" data-color="black" data-typeOfPiece="queen" />
+                        }
+                        @if (col == 4)
+                        {
+                            <img src="~/images/king-b.svg" alt="BlackKing" class="piece" data-color="black" data-typeOfPiece="king" />
+                        }
+                    }
+                    @if (row == 6)
+                    {
+                        <img src="~/images/pawn-b.svg" alt="BlackPawn" class="piece" data-color="black" data-typeOfPiece="pawn" />
+                    }
+                    @if (row == 0)
+                    {
+                        @if (col == 0 || col == 7)
+                        {
+                            <img src="~/images/rook-w.svg" alt="WhiteRook" class="piece" data-color="white" data-typeOfPiece="rook" />
+                        }
+                        @if (col == 1 || col == 6)
+                        {
+                            <img src="~/images/knight-w.svg" alt="WhiteKnight" class="piece" data-color="white" data-typeOfPiece="knight" />
+                        }
+                        @if (col == 2 || col == 5)
+                        {
+                            <img src="~/images/bishop-w.svg" alt="WhiteBishop" class="piece" data-color="white" data-typeOfPiece="bishop" />
+                        }
+                        @if (col == 3)
+                        {
+                            <img src="~/images/queen-w.svg" alt="WhiteQueen" class="piece" data-color="white" data-typeOfPiece="queen" />
+                        }
+                        @if (col == 4)
+                        {
+                            <img src="~/images/king-w.svg" alt="WhiteKing" class="piece" data-color="white" data-typeOfPiece="king" />
+                        }
+                    }
+                    @if (row == 1)
+                    {
+                        <img src="~/images/pawn-w.svg" alt="WhitePawn" class="piece" data-color="white" data-typeOfPiece="pawn" />
+                    }
+                </div>
+            }
+        }
+    </div>
+    <script src="~/js/piece.js"></script>
+    <script src="~/js/king.js"></script>
+    <script src="~/js/rook.js"></script>
+    <script src="~/js/pawn.js"></script>
+    <script src="~/js/chessboard.js"></script>
+</body>
+</html>
