@@ -16,9 +16,11 @@ namespace FishStock.Engine.Move_Selection
         public Pieces Position { get; set; }
         public Evalutation Eval { get; set; }
         public TranspositionInfo[] TranspositionTable { get; set; }
+        public int[] History { get; set; }
         private Stopwatch Timer { get; set; }
         private int TimeLimitMS { get; set; }
         private readonly int NodeLimit = 2048;
+        private readonly int MaxHistory = 16384;
         private int Nodes { get; set; }
         private bool StopSearch { get; set; }
         private string[] FenPositions { get; set; }
@@ -31,6 +33,7 @@ namespace FishStock.Engine.Move_Selection
             Position = new Pieces();
             Eval = new Evalutation();
             FenPositions = new string[50];
+            History = new int[8192];
             TranspositionTable = new TranspositionInfo[524288];
             for (int i = 0; i < ML.Length; i++)
             {
@@ -94,7 +97,7 @@ namespace FishStock.Engine.Move_Selection
                 {
                     if (ML[ply].AllMoves[i].From == probedMove.Value.Move.From && ML[ply].AllMoves[i].To == probedMove.Value.Move.To && ML[ply].AllMoves[i].Flag == probedMove.Value.Move.Flag)
                     {
-                        ML[ply].MVVLVA_MoveScores[i] = 1000;
+                        ML[ply].MVVLVA_MoveScores[i] = 1000000;
                         break;
                     }
                 }
@@ -107,8 +110,19 @@ namespace FishStock.Engine.Move_Selection
                 {
                     if (KillerCheck(ply, currentMove) != null && ML[ply].MVVLVA_MoveScores[i] == 0)
                     {
-                        ML[ply].MVVLVA_MoveScores[i] = 3;
+                        ML[ply].MVVLVA_MoveScores[i] = 20000;
                     }
+                }
+            }
+            //Then history heuristic, order quiet moves based on if they were a cutoff
+            for (int i = 0; i < ML[ply].LegalMovesCount; i++)
+            {
+                Move currentMove = ML[ply].AllMoves[i];
+                int side = Position.WhiteToMove ? 1 : 0;
+                int index = (side * 64 + currentMove.From) * 64 + currentMove.To;
+                if (!currentMove.IsCapture && !currentMove.IsPromotion)
+                {
+                    ML[ply].MVVLVA_MoveScores[i] += History[index];
                 }
             }
 
@@ -143,6 +157,7 @@ namespace FishStock.Engine.Move_Selection
                 {
                     Move currentMove = ML[ply].AllMoves[i];
                     KillerOrdering(ply, currentMove);
+                    if (!currentMove.IsCapture && !currentMove.IsPromotion) UpdateHistory(Position.WhiteToMove, currentMove.From, currentMove.To, 300 * depthleft - 250);
                     break;
                 }   //  fail soft beta-cutoff, exiting the loop here is also fine.
                     //  Cut-off is due to this branch being worse for the opponent than the previous iteration
@@ -199,7 +214,7 @@ namespace FishStock.Engine.Move_Selection
             for (int i = 0; i < moves.LegalMovesCount; i++)
             {
 
-                if (moves.AllMoves[i].Flag == (ushort)(Globals.Flags.EnPassant)) moves.MVVLVA_MoveScores[i] = 9;
+                if (moves.AllMoves[i].Flag == (ushort)(Globals.Flags.EnPassant)) moves.MVVLVA_MoveScores[i] = 9 + 100000;
                 else if (moves.AllMoves[i].Flag == (ushort)(Globals.Flags.PromoteQueen) || moves.AllMoves[i].Flag == (ushort)(Globals.Flags.PromoteQueenCapture))
                 {
                     int victim = 0;
@@ -209,13 +224,13 @@ namespace FishStock.Engine.Move_Selection
                         victim = (int)(Position.PieceList[(moves.AllMoves[i].To)] + 1);
                         attacker = (int)(Position.PieceList[(moves.AllMoves[i].From)] + 1);
                     }
-                    moves.MVVLVA_MoveScores[i] = ((victim * 10) - attacker) + 100;
+                    moves.MVVLVA_MoveScores[i] = ((victim * 10) - attacker) + 100 + 100000;
                 }
                 else if (moves.AllMoves[i].IsCapture)
                 {
                     int victim = (int)(Position.PieceList[(moves.AllMoves[i].To)] + 1);
                     int attacker = (int)(Position.PieceList[(moves.AllMoves[i].From)] + 1);
-                    moves.MVVLVA_MoveScores[i] = ((victim * 10) - attacker);
+                    moves.MVVLVA_MoveScores[i] = ((victim * 10) - attacker) + 100000;
                 }
                 else moves.MVVLVA_MoveScores[i] = 0;
 
@@ -269,6 +284,7 @@ namespace FishStock.Engine.Move_Selection
 
             foreach (var pos in FenPositions)
             {
+                Array.Clear(History);
                 Array.Clear(TranspositionTable);
                 Position.FENLoader(pos);
                 IterativeDeepening(depth, 100000000);
@@ -361,6 +377,12 @@ namespace FishStock.Engine.Move_Selection
             }
 
             return null;
+        }
+        public void UpdateHistory(bool whiteToMove, ushort from, ushort to, int bonus)
+        {
+            int clampedBonus = Math.Clamp(bonus, -MaxHistory, MaxHistory);
+            int side = whiteToMove ? 1 : 0;
+            History[(side * 64 + from) * 64 + to] += clampedBonus - History[(side * 64 + from) * 64 + to] * Math.Abs(clampedBonus) / MaxHistory;
         }
     }
 }

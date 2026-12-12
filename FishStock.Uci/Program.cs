@@ -45,6 +45,7 @@ while (true)
         case "ucinewgame":
             moveSelector.Position.FENLoader("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
             Array.Clear(moveSelector.TranspositionTable);
+            Array.Clear(moveSelector.History);
             break;
         case "quit": return;
         case "position":
