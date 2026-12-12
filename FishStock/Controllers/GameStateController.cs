@@ -16,9 +16,7 @@ namespace FishStock.wwwroot.Controllers
             int CurrentRow,
             int CurrentCol,
             bool IsFirstMove,
-            bool EnPassantVulnerable,
-            bool ShortCastled,
-            bool LongCastled
+            bool EnPassantVulnerable
         );
 
         public GameStateController(MoveGen moveGen)
