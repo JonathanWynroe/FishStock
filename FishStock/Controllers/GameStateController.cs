@@ -2,6 +2,7 @@
 using FishStock.Engine.Bitboards;
 using FishStock.Engine.Board;
 using System.Numerics;
+using FishStock.Pages.Shared;
 
 namespace FishStock.wwwroot.Controllers
 {
@@ -10,8 +11,8 @@ namespace FishStock.wwwroot.Controllers
     public class GameStateController : ControllerBase
     {
         public record PieceDTO(
-            string Type,
-            string Colour,
+            Globals.PieceType Type,
+            bool isWhite,
             int CurrentRow,
             int CurrentCol,
             bool IsFirstMove,
@@ -44,24 +45,24 @@ namespace FishStock.wwwroot.Controllers
             bool BlackInStalemate = false;
             foreach (var p in state.Pieces)
             {
-                position.Add(p.Colour, p.Type, p.CurrentRow, p.CurrentCol);
+                position.PutPiece(p.isWhite, p.Type, (ulong)(p.CurrentRow * 8 + p.CurrentCol));
             }
             foreach (var p in state.Pieces)
             {
-                if (p.Colour == "white")
+                if (p.isWhite)
                 {
-                    if (p.EnPassantVulnerable) legalMoves.CreateEnPassent(1UL << (p.CurrentRow * 8 + p.CurrentCol), "white");
+                    if (p.EnPassantVulnerable) position.CreateEnPassent(1UL << (p.CurrentRow * 8 + p.CurrentCol), true);
                     legalKingMoves.CreateWhite(p.CurrentRow, p.CurrentCol, p.Type, position.All & ~position.BlackKing);
                     legalMoves.CreateWhite(p.CurrentRow, p.CurrentCol, p.Type, position.All);
                 }
                 else
                 {
-                    if (p.EnPassantVulnerable) legalMoves.CreateEnPassent(1UL << (p.CurrentRow * 8 + p.CurrentCol), "black");
+                    if (p.EnPassantVulnerable) position.CreateEnPassent(1UL << (p.CurrentRow * 8 + p.CurrentCol), false);
                     legalKingMoves.CreateBlack(p.CurrentRow, p.CurrentCol, p.Type, position.All & ~position.WhiteKing);
                     legalMoves.CreateBlack(p.CurrentRow, p.CurrentCol, p.Type, position.All);
                 }
             }
-            if (position.SideToMove == Constants.Colours.white)
+            if (position.WhiteToMove)
             {
                 legalWhiteMoves = legalMoves.Piece(true, position);
                 //Moves for double check
@@ -128,7 +129,7 @@ namespace FishStock.wwwroot.Controllers
                 BlackInCheckmate = true;
             }
             */
-            position.ChangeSideToMove(state.SideToMove);
+            position.WhiteToMove = !position.WhiteToMove;
 
             if (!whiteInCheckmate && !BlackInCheckmate && !BlackInStalemate && !whiteInStalemate)
             {

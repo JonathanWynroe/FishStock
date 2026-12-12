@@ -1,4 +1,5 @@
-﻿using FishStock.Engine.Move_Generation;
+﻿using FishStock.Engine.Board;
+using FishStock.Engine.Move_Generation;
 
 namespace FishStock.Engine.Bitboards
 {
@@ -13,47 +14,40 @@ namespace FishStock.Engine.Bitboards
         public UInt64 WhiteBishops { get; private set; }
         public UInt64 WhiteQueens { get; private set; }
         public UInt64 WhitePawns { get; private set; }
-        public UInt64 WhiteEnPassant { get; private set; }
         public UInt64 BlackRooks { get; private set; }
         public UInt64 BlackKnights { get; private set; }
         public UInt64 BlackBishops { get; private set; }
         public UInt64 BlackQueens { get; private set; }
         public UInt64 BlackPawns { get; private set; }
-        public UInt64 BlackEnPassant { get; private set; }
-        public void CreateWhite(int row, int col, string type, UInt64 blockers)
+        public void CreateWhite(int row, int col, Globals.PieceType type, UInt64 blockers)
         {
             int square = (row * 8) + col;
             switch (type)
             {
-                case "rook": WhiteRooks |= InitialiseMoves.Rook(square, blockers); break;
-                case "knight": WhiteKnights |= InitialiseMoves.Knight(square); break;
-                case "bishop": WhiteBishops |= InitialiseMoves.Bishop(square, blockers); break;
-                case "queen": WhiteQueens |= InitialiseMoves.Queen(square, blockers); break;
-                case "pawn": WhitePawns |= InitialiseMoves.WhitePawn(square); break;
-                case "king": WhiteKing |= InitialiseMoves.King(square); break;
+                case Globals.PieceType.Rook: WhiteRooks |= InitialiseMoves.Rook(square, blockers); break;
+                case Globals.PieceType.Knight: WhiteKnights |= InitialiseMoves.Knight(square); break;
+                case Globals.PieceType.Bishop: WhiteBishops |= InitialiseMoves.Bishop(square, blockers); break;
+                case Globals.PieceType.Queen: WhiteQueens |= InitialiseMoves.Queen(square, blockers); break;
+                case Globals.PieceType.Pawn: WhitePawns |= InitialiseMoves.WhitePawn(square); break;
+                case Globals.PieceType.King: WhiteKing |= InitialiseMoves.King(square); break;
                 default: throw new ArgumentException($"Unknown piece {type}");
             }
             White = WhiteRooks | WhiteKnights | WhiteBishops | WhiteQueens | WhitePawns | WhiteKing;
         }
-        public void CreateBlack(int row, int col, string type, UInt64 blockers)
+        public void CreateBlack(int row, int col, Globals.PieceType type, UInt64 blockers)
         {
             int square = (row * 8) + col;
             switch (type)
             {
-                case "rook": BlackRooks |= InitialiseMoves.Rook(square, blockers); break;
-                case "knight": BlackKnights |= InitialiseMoves.Knight(square); break;
-                case "bishop": BlackBishops |= InitialiseMoves.Bishop(square, blockers); break;
-                case "queen": BlackQueens |= InitialiseMoves.Queen(square, blockers); break;
-                case "pawn": BlackPawns |= InitialiseMoves.BlackPawn(square); break;
-                case "king": BlackKing |= InitialiseMoves.King(square); break;
+                case Globals.PieceType.Rook: BlackRooks |= InitialiseMoves.Rook(square, blockers); break;
+                case Globals.PieceType.Knight: BlackKnights |= InitialiseMoves.Knight(square); break;
+                case Globals.PieceType.Bishop: BlackBishops |= InitialiseMoves.Bishop(square, blockers); break;
+                case Globals.PieceType.Queen: BlackQueens |= InitialiseMoves.Queen(square, blockers); break;
+                case Globals.PieceType.Pawn: BlackPawns |= InitialiseMoves.BlackPawn(square); break;
+                case Globals.PieceType.King: BlackKing |= InitialiseMoves.King(square); break;
                 default: throw new ArgumentException($"Unknown piece {type}");
             }
             Black = BlackRooks | BlackKnights | BlackBishops | BlackQueens | BlackPawns | BlackKing;
-        }
-        public void CreateEnPassent(UInt64 vulnerablePawnSquare, string pieceColour)
-        {
-            if (pieceColour == "white") BlackEnPassant = vulnerablePawnSquare >> 8;
-            else WhiteEnPassant = vulnerablePawnSquare << 8;
         }
     }
 }

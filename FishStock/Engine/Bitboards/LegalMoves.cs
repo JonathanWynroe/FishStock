@@ -78,6 +78,7 @@ namespace FishStock.Engine.Bitboards
             while (knightSquares != 0UL)
             {
                 int knightSquare = BitOperations.TrailingZeroCount(knightSquares);
+                //If not pinned, then generate moves
                 if (pinnedPieces[knightSquare] == 0UL)
                 {
                     legalMoves[knightSquare] = InitialiseMoves.Knight(knightSquare) & ~sameColourPieces & checkMask;
@@ -105,6 +106,7 @@ namespace FishStock.Engine.Bitboards
             {
                 int rookSquare = BitOperations.TrailingZeroCount(rookSquares);
                 legalMoves[rookSquare] = InitialiseMoves.Rook(rookSquare, position.All) & ~sameColourPieces & checkMask;
+                //If pinned, remove any moves except the pinned moves
                 if (pinnedPieces[rookSquare] != 0UL) legalMoves[rookSquare] &= pinnedPieces[rookSquare];
                 rookSquares &= rookSquares - 1;
             }
@@ -129,6 +131,7 @@ namespace FishStock.Engine.Bitboards
             {
                 int bishopSquare = BitOperations.TrailingZeroCount(bishopSquares);
                 legalMoves[bishopSquare] = InitialiseMoves.Bishop(bishopSquare, position.All) & ~sameColourPieces & checkMask;
+                //If pinned, remove any moves except the pinned moves
                 if (pinnedPieces[bishopSquare] != 0UL) legalMoves[bishopSquare] &= pinnedPieces[bishopSquare];
                 bishopSquares &= bishopSquares - 1;
             }
@@ -153,6 +156,7 @@ namespace FishStock.Engine.Bitboards
             {
                 int queenSquare = BitOperations.TrailingZeroCount(queenSquares);
                 legalMoves[queenSquare] = InitialiseMoves.Queen(queenSquare, position.All) & ~sameColourPieces & checkMask;
+                //If pinned, remove any moves except the pinned moves
                 if (pinnedPieces[queenSquare] != 0UL) legalMoves[queenSquare] &= pinnedPieces[queenSquare];
                 queenSquares &= queenSquares - 1;
             }
@@ -170,9 +174,15 @@ namespace FishStock.Engine.Bitboards
                 {
                     int pawnSquare = BitOperations.TrailingZeroCount(pawnSquares);
                     allPawnAttacks = InitialiseMoves.WhitePawn(pawnSquare);
+                    //legal moves includes: pushes, attacks on enemy pieces and moves that will not cause check
                     legalMoves[pawnSquare] = ((CreateAllMoves.WhitePawnPushes(pawnSquare, position.All)) |
                                              (position.Black & allPawnAttacks)) & checkMask;
-                    if ((WhiteEnPassant & allPawnAttacks) != 0UL && !EnPassantIntoCheck(whiteToMove, position, 1UL << pawnSquare) && (checkMask & (WhiteEnPassant >> 8)) != 0UL) legalMoves[pawnSquare] |= WhiteEnPassant;
+                    //check if an en passant attack that doesn't cause check and is a legal move under the LegalMoves.Piece() function
+                    if ((position.EnPassant & allPawnAttacks) != 0UL
+                        && !EnPassantIntoCheck(whiteToMove, position, 1UL << pawnSquare)
+                        && (checkMask & (position.EnPassant >> 8)) != 0UL)
+                        legalMoves[pawnSquare] |= position.EnPassant;
+                    //If pinned, remove all moves but pinned moves, do last as it supercedes anything else
                     if (pinnedPieces[pawnSquare] != 0UL) legalMoves[pawnSquare] &= pinnedPieces[pawnSquare];
                     pawnSquares &= pawnSquares - 1;
                 }
@@ -184,9 +194,15 @@ namespace FishStock.Engine.Bitboards
                 {
                     int pawnSquare = BitOperations.TrailingZeroCount(pawnSquares);
                     allPawnAttacks = InitialiseMoves.BlackPawn(pawnSquare);
+                    //legal moves includes: pushes, attacks on enemy pieces and moves that will not cause check
                     legalMoves[pawnSquare] = ((CreateAllMoves.BlackPawnPushes(pawnSquare, position.All)) |
                                              (position.White & allPawnAttacks)) & checkMask;
-                    if ((BlackEnPassant & allPawnAttacks) != 0UL && !EnPassantIntoCheck(whiteToMove, position, 1UL << pawnSquare) && (checkMask & (BlackEnPassant << 8)) != 0UL) legalMoves[pawnSquare] |= BlackEnPassant;
+                    //check if an en passant attack that doesn't cause check and is a legal move under the LegalMoves.Piece() function
+                    if ((position.EnPassant & allPawnAttacks) != 0UL
+                        && !EnPassantIntoCheck(whiteToMove, position, 1UL << pawnSquare)
+                        && (checkMask & (position.EnPassant << 8)) != 0UL)
+                        legalMoves[pawnSquare] |= position.EnPassant;
+                    //If pinned, remove all moves but pinned moves, do last as it supercedes anything else
                     if (pinnedPieces[pawnSquare] != 0UL) legalMoves[pawnSquare] &= pinnedPieces[pawnSquare];
                     pawnSquares &= pawnSquares - 1;
                 }
@@ -199,46 +215,58 @@ namespace FishStock.Engine.Bitboards
             if (whiteToMove)
             {
                 kingSquare = BitOperations.TrailingZeroCount(position.WhiteKing);
-                return (InitialiseMoves.Rook(kingSquare, position.All & ~pawnSquare & ~(WhiteEnPassant >> 8) | WhiteEnPassant)
+                //return true if there is a checking piece, found by reverse lookup only on horiztonal or vertical lines
+                return (InitialiseMoves.Rook(kingSquare, position.All & ~pawnSquare & ~(position.EnPassant >> 8) | position.EnPassant)
                        & (position.BlackRooks | position.BlackQueens)) != 0UL;
             }
             else
             {
                 kingSquare = BitOperations.TrailingZeroCount(position.BlackKing);
-                return (InitialiseMoves.Rook(kingSquare, position.All & ~pawnSquare & ~(BlackEnPassant << 8) | BlackEnPassant)
+                //return true if there is a checking piece, found by reverse lookup only on horiztonal or vertical lines
+                return (InitialiseMoves.Rook(kingSquare, position.All & ~pawnSquare & ~(position.EnPassant << 8) | position.EnPassant)
                        & (position.WhiteRooks | position.WhiteQueens)) != 0UL;
             }
         }
-        public ulong Castle(bool whiteToMove, Pieces position, bool isKingUnmoved, bool isHRookUnmoved, bool isARookUnmoved)
+        public ulong Castle(bool whiteToMove, Pieces position)
         {
-            if (!isKingUnmoved || (!isARookUnmoved && !isHRookUnmoved)) return 0UL;
             ulong legalMoves = 0UL;
             if (whiteToMove)
             {
                 if ((Black & position.WhiteKing) != 0UL) return 0UL;
-                if (isHRookUnmoved
-                    && (position.All & Board.Constants.WhiteShortCastlingDangerSquares) == 0UL
-                    && (Black & Board.Constants.WhiteShortCastlingDangerSquares) == 0UL)
-                    legalMoves |= 0x0000000000000040;
+                //Check if squares are empty and unattacked
+                if ((Board.Globals.WhiteKingShortCastlingSquare & position.CastlingRights) != 0UL
+                    && (position.All & Board.Globals.WhiteShortCastlingDangerSquares) == 0UL
+                    && (Black & Board.Globals.WhiteShortCastlingDangerSquares) == 0UL)
+                {
+                    legalMoves |= Board.Globals.WhiteKingShortCastlingSquare;
+                }
 
-                if (isARookUnmoved
-                    && (position.All & Board.Constants.WhiteLongCastlingEmptySquares) == 0UL
-                    && (Black & Board.Constants.WhiteLongCastlingDangerSquares) == 0UL)
-                    legalMoves |= 0x0000000000000004;
+                if ((Board.Globals.WhiteKingLongCastlingSquare & position.CastlingRights) != 0UL
+                    && (position.All & Board.Globals.WhiteLongCastlingEmptySquares) == 0UL
+                    && (Black & Board.Globals.WhiteLongCastlingDangerSquares) == 0UL)
+                {
+                    legalMoves |= Board.Globals.WhiteKingLongCastlingSquare;
+                }
             }
             else
             {
                 if ((White & position.BlackKing) != 0UL) return 0UL;
-                if (isHRookUnmoved
-                    && (position.All & Board.Constants.BlackShortCastlingDangerSquares) == 0UL
-                    && (White & Board.Constants.BlackShortCastlingDangerSquares) == 0UL)
-                    legalMoves |= 0x4000000000000000;
+                //Check if squares are empty and unattacked
+                if ((Board.Globals.BlackKingShortCastlingSquare & position.CastlingRights) != 0UL
+                    && (position.All & Board.Globals.BlackShortCastlingDangerSquares) == 0UL
+                    && (White & Board.Globals.BlackShortCastlingDangerSquares) == 0UL)
+                {
+                    legalMoves |= Board.Globals.BlackKingShortCastlingSquare;
+                }
 
-                if (isARookUnmoved
-                    && (position.All & Board.Constants.BlackLongCastlingEmptySquares) == 0UL
-                    && (White & Board.Constants.BlackLongCastlingDangerSquares) == 0UL)
-                    legalMoves |= 0x0400000000000000;
+                if ((Board.Globals.BlackKingLongCastlingSquare & position.CastlingRights) != 0UL
+                    && (position.All & Board.Globals.BlackLongCastlingEmptySquares) == 0UL
+                    && (White & Board.Globals.BlackLongCastlingDangerSquares) == 0UL)
+                {
+                    legalMoves |= Board.Globals.BlackKingLongCastlingSquare;
+                }
             }
+            //Returned the king's castling squares, rook squares can be inferred from those
             return legalMoves;
         }
     }

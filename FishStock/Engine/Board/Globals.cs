@@ -1,12 +1,35 @@
 ﻿namespace FishStock.Engine.Board
 {
-    public static class Constants
+    public static class Globals
     {
-        public enum Colours
+        public enum PieceType : byte
         {
-            white,
-            black
+            Pawn = 0,
+            Knight = 1,
+            Bishop = 2,
+            Rook = 3,
+            Queen = 4,
+            King = 5,
+            Empty = 6
         }
+        public enum Flags : byte
+        {
+            Quiet = 0,
+            DoublePush = 1,
+            ShortCastle = 2,
+            LongCastle = 3,
+            Capture = 4,
+            EnPassant = 5,
+            PromoteQueen = 8,
+            PromoteRook = 9,
+            PromoteBishop = 10,
+            PromoteKnight = 11,
+            PromoteQueenCapture = 12,
+            PromoteRookCapture = 13,
+            PromoteBishopCapture = 14,
+            PromoteKnightCapture = 15
+        }
+
         public const UInt64 aFile = 0x0101010101010101;
         public const UInt64 bFile = 0x0202020202020202;
         public const UInt64 cFile = 0x0404040404040404;
@@ -24,6 +47,8 @@
         public const UInt64 WhiteShortCastlingDangerSquares = 0x0000000000000060; // f1, g1
         public const UInt64 WhiteLongCastlingDangerSquares = 0x000000000000000C;// c1, d1
         public const UInt64 WhiteLongCastlingEmptySquares = 0x000000000000000E; // b1, c1, d1
+        public const UInt64 WhiteKingShortCastlingSquare = 0x0000000000000040;
+        public const UInt64 WhiteKingLongCastlingSquare = 0x0000000000000004;
         public const UInt64 BlackPawns = 0x00FF000000000000UL;
         public const UInt64 BlackRooks = 0x8100000000000000UL; // a8, h8
         public const UInt64 BlackKnights = 0x4200000000000000UL; // b8, g8
@@ -33,6 +58,8 @@
         public const UInt64 BlackShortCastlingDangerSquares = 0x6000000000000000;// f8, g8
         public const UInt64 BlackLongCastlingDangerSquares = 0x0C00000000000000; // c8, d8
         public const UInt64 BlackLongCastlingEmptySquares = 0x0E00000000000000; // b8, c8, d8
+        public const UInt64 BlackKingShortCastlingSquare = 0x4000000000000000;
+        public const UInt64 BlackKingLongCastlingSquare = 0x0400000000000000;
 
         public const UInt64 WhitePieces = 0x000000000000FFFF;
         public const UInt64 BlackPieces = 0xFFFF000000000000;
