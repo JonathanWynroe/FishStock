@@ -47,28 +47,29 @@ namespace FishStock.wwwroot.Controllers
             {
                 position.PutPiece(p.isWhite, p.Type, (ulong)(p.CurrentRow * 8 + p.CurrentCol));
             }
+            /*
             foreach (var p in state.Pieces)
             {
                 if (p.isWhite)
                 {
-                    if (p.EnPassantVulnerable) position.CreateEnPassent(1UL << (p.CurrentRow * 8 + p.CurrentCol), true);
+                    if (p.EnPassantVulnerable) position.CreateEnPassant(1UL << (p.CurrentRow * 8 + p.CurrentCol), true);
                     legalKingMoves.CreateWhite(p.CurrentRow, p.CurrentCol, p.Type, position.All & ~position.BlackKing);
                     legalMoves.CreateWhite(p.CurrentRow, p.CurrentCol, p.Type, position.All);
                 }
                 else
                 {
-                    if (p.EnPassantVulnerable) position.CreateEnPassent(1UL << (p.CurrentRow * 8 + p.CurrentCol), false);
+                    if (p.EnPassantVulnerable) position.CreateEnPassant(1UL << (p.CurrentRow * 8 + p.CurrentCol), false);
                     legalKingMoves.CreateBlack(p.CurrentRow, p.CurrentCol, p.Type, position.All & ~position.WhiteKing);
                     legalMoves.CreateBlack(p.CurrentRow, p.CurrentCol, p.Type, position.All);
                 }
             }
             if (position.WhiteToMove)
             {
-                legalWhiteMoves = legalMoves.Piece(true, position);
+                legalWhiteMoves = legalMoves.GenerateCheckMask(true, position);
                 //Moves for double check
                 if (legalWhiteMoves == 0UL)
                 {
-                    legalWhiteMoves = legalKingMoves.King(true, position.White);
+                    //legalWhiteMoves = legalKingMoves.King(true, position.White);
                     whiteInDoubleCheck = true;
                     whiteInCheck = false;
                 }
@@ -83,7 +84,7 @@ namespace FishStock.wwwroot.Controllers
                 //Moves for single check
                 else
                 {
-                    legalWhiteMoves = legalKingMoves.King(true, position.White) | legalMoves.Piece(true, position);
+                    //legalWhiteMoves = legalKingMoves.King(true, position.White) | legalMoves.GenerateCheckMask(true, position);
                     pinnedWhitePiecesMoves = legalMoves.Pinned(true, position);
                     whiteInCheck = true;
                     whiteInDoubleCheck = false;
@@ -91,11 +92,11 @@ namespace FishStock.wwwroot.Controllers
             }
             else
             {
-                legalBlackMoves = legalMoves.Piece(false, position);
+                legalBlackMoves = legalMoves.GenerateCheckMask(false, position);
                 //Moves for double check
                 if (legalBlackMoves == 0UL)
                 {
-                    legalBlackMoves = legalKingMoves.King(false, position.Black);
+                    //legalBlackMoves = legalKingMoves.King(false, position.Black);
                     BlackInDoubleCheck = true;
                     BlackInCheck = false;
                 }
@@ -110,12 +111,12 @@ namespace FishStock.wwwroot.Controllers
                 //Moves for single check
                 else
                 {
-                    legalBlackMoves |= legalKingMoves.King(false, position.Black);
+                    //legalBlackMoves |= legalKingMoves.King(false, position.Black);
                     pinnedBlackPiecesMoves = legalMoves.Pinned(false, position);
                     BlackInCheck = true;
                     BlackInDoubleCheck = false;
                 }
-            }
+            }*/
 
             /* Temporary comment out while the rest of the logic is being sorted
             if (legalWhiteMoves == 0UL && (whiteInCheck | whiteInDoubleCheck)) whiteInCheckmate = true;
