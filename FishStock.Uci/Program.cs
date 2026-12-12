@@ -3,12 +3,14 @@ using FishStock.Engine.Bitboards;
 using FishStock.Engine.Board;
 using FishStock.Engine.Move_Generation;
 using FishStock.Engine.Move_Selection;
+using FishStock.Engine.Engine.Board;
 using FishStock.Engine.Moves;
 using System.Diagnostics;
 using static FishStock.Engine.Board.Globals;
 
 InitialiseMoves.Initialise();
 MoveSelection moveSelector = new();
+int hash = 8;
 if (args.Length > 0)
 {
     if (args[0] == "bench")
@@ -36,9 +38,14 @@ TextWriter commandErrorWriter = Console.Error;
 
     switch (command)
     {
-        case "uci": Console.WriteLine("id name FishStock\nid author Bob Dover\noption name Threads type spin default 1 min 1 max 1\noption name Hash type spin default 16 min 1 max 1024\nuciok"); break;
+        case "uci": 
+            Console.WriteLine("id name FishStock\nid author Bob Dover\noption name Threads type spin default 1 min 1 max 1\noption name Hash type spin default 16 min 1 max 1024\nuciok"); 
+            break;
         case "isready": Console.WriteLine("readyok"); break;
-        case "ucinewgame": moveSelector.Position.FENLoader("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"); break;
+        case "ucinewgame": 
+            moveSelector.Position.FENLoader("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
+            Array.Clear(moveSelector.TranspositionTable);
+            break;
         case "quit": return;
         case "position":
             if (parts.Length > 1)
@@ -146,7 +153,7 @@ TextWriter commandErrorWriter = Console.Error;
                 switch (parts[2])
                 {
                     case "Threads":break;
-                    case "Hash": break;
+                    case "Hash": moveSelector.TranspositionTable = new TranspositionInfo[long.Parse(parts[4]) * 65536]; break;
                 }
             }
             break;
