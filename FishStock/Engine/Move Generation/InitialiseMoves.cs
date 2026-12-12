@@ -8,6 +8,7 @@
         private static UInt64[] _king;
         private static UInt64[] _whitePawn;
         private static UInt64[] _blackPawn;
+        private static UInt64[,] _between;
 
         private static bool _initialised;
 
@@ -21,7 +22,14 @@
             _king = BuildLookupTables.King();
             _whitePawn = BuildLookupTables.WhitePawn();
             _blackPawn = BuildLookupTables.BlackPawn();
-
+            _between = new UInt64[64, 64];
+            for (int a = 0; a < 64; a++)
+            {
+                for (int b = 0; b < 64; b++)
+                {
+                    _between[a, b] = BetweenSquares(a, b);
+                }
+            }
             _initialised = true;
         }
 
@@ -47,5 +55,24 @@
         public static UInt64 WhitePawn(int square) => _whitePawn[square];
 
         public static UInt64 BlackPawn(int square) => _blackPawn[square];
+
+        public static UInt64 Between(int a, int b) => _between[a, b];
+
+        public static UInt64 BetweenSquares(int attacker, int blocker)
+        {
+            if (attacker == blocker) return 0UL;
+            UInt64 attackerBit = 1UL << attacker;
+            UInt64 blockerBit = 1UL << blocker;
+
+            //Check for equal rank or file
+            if ((Rook(attacker, 0UL) & blockerBit) != 0UL)
+                return Rook(attacker, blockerBit) & Rook(blocker, attackerBit);
+
+            //Check for equal rank and file
+            if ((Bishop(attacker, 0UL) & blockerBit) != 0UL)
+                return Bishop(attacker, blockerBit) & Bishop(blocker, attackerBit);
+
+            return 0UL;
+        }
     }
 }
