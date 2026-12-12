@@ -1,6 +1,5 @@
 ﻿using Microsoft.AspNetCore.Mvc;
-using System.Collections.Specialized;
-using FishStock.Models;
+using FishStock.Engine.Bitboards;
 
 namespace FishStock.wwwroot.Controllers
 {
@@ -8,8 +7,6 @@ namespace FishStock.wwwroot.Controllers
     [ApiController]
     public class GameStateController : ControllerBase
     {
-        private readonly MoveGen _moveGen;
-
         public record PieceDTO(
             string Type,
             string Colour,
@@ -18,28 +15,40 @@ namespace FishStock.wwwroot.Controllers
             bool IsFirstMove,
             bool EnPassantVulnerable
         );
-
-        public GameStateController(MoveGen moveGen)
-        {
-            _moveGen = moveGen;
-        }
+        public record GameStateDTO(
+            string SideToMove,
+            List<PieceDTO> pieces
+            );
 
         [HttpPost]
-        public IActionResult Post([FromBody] List<PieceDTO> pieces)
+        public IActionResult Post([FromBody] GameStateDTO state)
         {
-            if (pieces == null) return BadRequest("No payload");
+            if (state.pieces == null || state.SideToMove == null) return BadRequest("No payload");
 
-            var dict = new OrderedDictionary();
-            foreach (var p in pieces)
+            var position = new Pieces();
+            var attackedSquares = new Attackers();
+            bool inCheck = false;
+            foreach (var p in state.pieces)
             {
-                var key = $"{(char)(p.CurrentCol + 97)}{p.CurrentRow + 1}";
-                dict[key] = p;
+                position.AddPiece(p.Colour, p.Type, p.CurrentRow, p.CurrentCol);
             }
+            foreach (var p in state.pieces)
+            {
+                if (p.Colour == "white")
+                {
+                    attackedSquares.CreateWhite(p.CurrentRow, p.CurrentCol, p.Type, position.AllPieces);
+                }
+                else
+                {
+                    attackedSquares.CreateBlack(p.CurrentRow, p.CurrentCol, p.Type, position.AllPieces);
+                }
+            }
+            position.ChangeSideToMove(state.SideToMove);
+            inCheck = state.SideToMove == "white" ? 
+                (attackedSquares.BlackAttackers & position.WhiteKing) != 0UL : 
+                (attackedSquares.WhiteAttackers & position.BlackKing) != 0UL;
 
-            // Hand the board to MoveGen
-            var engineResult = _moveGen.GetBoardState(dict);
-
-            return Ok(new { success = true, count = dict.Count, engine = engineResult });
+            return Ok(new { success = true , inCheck});
         }
     }
 }

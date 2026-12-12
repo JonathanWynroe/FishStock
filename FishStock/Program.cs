@@ -1,12 +1,11 @@
+using FishStock.Engine.Bitboards;
 using FishStock.Engine.Move_Generation;
-using FishStock.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddRazorPages();
 builder.Services.AddControllers();
 builder.Services.AddCors();
-builder.Services.AddSingleton<MoveGen>();
 
 var app = builder.Build();
 
