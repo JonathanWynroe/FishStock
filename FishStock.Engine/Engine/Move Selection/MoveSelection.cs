@@ -1,6 +1,7 @@
 ﻿using FishStock.Engine.Bitboards;
 using FishStock.Engine.Board;
 using FishStock.Engine.Engine.Board;
+using FishStock.Engine.Engine.SPRT;
 using FishStock.Engine.Evaluation;
 using FishStock.Engine.Moves;
 using System.Diagnostics;
@@ -18,6 +19,7 @@ namespace FishStock.Engine.Move_Selection
         private readonly int NodeLimit = 2048;
         private int Nodes { get; set; }
         private bool StopSearch { get; set; }
+        private string[] FenPositions { get; set; }
         public MoveSelection()
         {
             Timer = new Stopwatch();
@@ -25,9 +27,14 @@ namespace FishStock.Engine.Move_Selection
             Moves = new LegalMoves();
             Position = new Pieces();
             Eval = new Evalutation();
+            FenPositions = new string[50];
             for (int i = 0; i < ML.Length; i++)
             {
                 ML[i] = new MoveList();
+            }
+            for (int i = 0; i < 50; i++)
+            {
+                FenPositions[i] = Positions.fens[i * 23];
             }
         }
 
@@ -131,6 +138,18 @@ namespace FishStock.Engine.Move_Selection
                 }
             }
             return depthResult;
+        }
+        public long Bench(int depth)
+        {
+            long totalNodes = 0;
+
+            foreach (var pos in FenPositions)
+            {
+                Position.FENLoader(pos);
+                IterativeDeepening(depth, 100000000);
+                totalNodes += Nodes;
+            }
+            return totalNodes;
         }
 
         /*
