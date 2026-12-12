@@ -31,6 +31,7 @@ namespace FishStock.Models
         private MagicEntry[] _rookEntries;
         private MagicEntry[] _bishopEntries;
         private UInt64[] _knightEntries;
+        private UInt64[] _kingEntries;
         private const UInt64 aFile = 0x0101010101010101;
         private const UInt64 bFile = 0x0202020202020202;
         private const UInt64 gFile = 0x4040404040404040;
@@ -44,6 +45,7 @@ namespace FishStock.Models
             _rookEntries = BuildRookEntries();
             _bishopEntries = BuildBishopEntries();
             _knightEntries = BuildKnightEntries();
+            _kingEntries = BuildKingEntries();
         }
         int PerfectHash(MagicEntry piece, UInt64 occupiedSquaresBitboard)
         {
@@ -107,6 +109,15 @@ namespace FishStock.Models
             for (int square = 0; square < 64; square++)
             {
                 entries[square] = CreateKnightLegalMoves(square);
+            }
+            return entries;
+        }
+        UInt64[] BuildKingEntries()
+        {
+            UInt64[] entries = new UInt64[64];
+            for (int square = 0; square < 64; square++)
+            {
+                entries[square] = CreateKingLegalMoves(square);
             }
             return entries;
         }
@@ -221,6 +232,25 @@ namespace FishStock.Models
             if ((knight & (gFile | hFile)) == 0UL) result |= knight >> 6;
             return result;
         }
+        UInt64 CreateKingLegalMoves(int square)
+        {
+            UInt64 result = 0UL;
+            UInt64 king = 1UL << square;
+            result |= king << 8;
+            result |= king >> 8;
+            if ((king & hFile) == 0UL) result |= king << 9;
+            if ((king & aFile) == 0UL) result |= king >> 9;
+            if ((king & aFile) == 0UL) result |= king << 7;
+            if ((king & hFile) == 0UL) result |= king >> 7;
+            if ((king & hFile) == 0UL) result |= king << 1;
+            if ((king & aFile) == 0UL) result |= king >> 1;
+            return result;
+        }
+        UInt64 CreatePawnLegalMoves(int square)
+        {
+
+        }
+
         /*
         void BitboardVisual(UInt64 bitboard)
         {
