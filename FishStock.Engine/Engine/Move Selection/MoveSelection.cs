@@ -112,18 +112,6 @@ namespace FishStock.Engine.Move_Selection
                 }
             }
 
-            if (probedMove.HasValue)
-            {
-                for (int i = 0; i < ML[ply].LegalMovesCount; i++)
-                {
-                    if (ML[ply].AllMoves[i].From == probedMove.Value.Move.From && ML[ply].AllMoves[i].To == probedMove.Value.Move.To && ML[ply].AllMoves[i].Flag == probedMove.Value.Move.Flag)
-                    {
-                        ML[ply].MVVLVA_MoveScores[i] = 1000;
-                        break;
-                    }
-                }
-            }
-
             if (ML[ply].LegalMovesCount == 0)
             {
                 return Moves.GenerateCheckMask(Position.WhiteToMove, Position) == 0xFFFFFFFFFFFFFFFF ? 0 : -(PieceSquareTables.MateScore - ply);
