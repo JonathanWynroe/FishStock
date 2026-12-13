@@ -16,8 +16,8 @@ namespace FishStock.Engine.Move_Selection
         public LegalMoves Moves { get; set; }
         public Pieces Position { get; set; }
         public Evalutation Eval { get; set; }
-        public TranspositionInfo[] TranspositionTable { get; set; }
-        public int[] History { get; set; }
+        public TranspositionInfo[] TranspositionTable { get; set; } //Indexed by [key % TranspositionTable.Length]
+        public int[] History { get; set; } //Acts as a 3D array indexed by [(side {white = 1, black = 0} * 64 + from) * 64 + to]
         private Stopwatch Timer { get; set; }
         private int TimeLimitMS { get; set; }
         private readonly int NodeLimit = 2048;
@@ -56,12 +56,12 @@ namespace FishStock.Engine.Move_Selection
                 if (StopSearch) return 0;
 
                 Nodes++;
-
+                //After 2048 nodes searched, check if we have exceeded the time limit
                 if ((Nodes & 2047) == 0)
                 {
                     if ((TimeLimitMS > 0) && (Timer.ElapsedMilliseconds > TimeLimitMS)) StopSearch = true;
                 }
-
+                //Every 4 half moves (2 whites moves and 2 black moves, check if 3-fold repetition has occured
                 if (Position.HalfMoveClock >= 4)
                 {
                     int n = Position.CurrentHistoryIndex;
@@ -70,33 +70,38 @@ namespace FishStock.Engine.Move_Selection
                         if (Position.History[i].OldKey == Position.Key) return 0;
                     }
                 }
-
+                //See if we have evaluated this position in a previous search, if so, then how well?
                 probedMove = Probe(Position.Key, ply);
                 if (probedMove != null)
                 {
                     if (probedMove.Value.Depth >= depthleft)
                     {
+                        //E = we have already exactly evulated this position to the required depth or greater.
+                        //L = Beta-cutoff occured so current score may be greater than already searched
+                        //U = No score exceeded alpha so position is either worse or the same as current eval
                         if (probedMove.Value.Bound == 'E') return probedMove.Value.Score;
                         else if (probedMove.Value.Bound == 'L' && probedMove.Value.Score >= alpha) alpha = Math.Max(alpha, probedMove.Value.Score);
                         else if (probedMove.Value.Bound == 'U' && probedMove.Value.Score <= beta) beta = Math.Min(beta, probedMove.Value.Score);
-
+                        //If it's already a winning move, return the score
                         if (alpha >= beta) return probedMove.Value.Score;
                     }
                 }
             }
-
+            //Set arbitrarily to -oo
             int bestValue = -1000000;
-
+            
             if (depthleft == 0) return Quiesce(alpha, beta, ply); //Eval.Evaluate(Position);
 
             Moves.CreateNewMoveList(Position.WhiteToMove, Position, ML[ply]);
             MVVLVAScoring(ML[ply]);
             //Begin ordering values, transposition table values first
+            //as they most likely have been searched with higher accuracy and more depth
             if (probedMove.HasValue)
             {
                 for (int i = 0; i < ML[ply].LegalMovesCount; i++)
                 {
-                    if (ML[ply].AllMoves[i].From == probedMove.Value.Move.From && ML[ply].AllMoves[i].To == probedMove.Value.Move.To && ML[ply].AllMoves[i].Flag == probedMove.Value.Move.Flag)
+                    Move currentMove = ML[ply].AllMoves[i];
+                    if (currentMove.From == probedMove.Value.Move.From && currentMove.To == probedMove.Value.Move.To && currentMove.Flag == probedMove.Value.Move.Flag)
                     {
                         ML[ply].MVVLVA_MoveScores[i] = 1000000;
                         break;
@@ -127,11 +132,12 @@ namespace FishStock.Engine.Move_Selection
                 }
             }
 
-            //If no legal moves, check for if we're in check or not (stalemate or checkmate)
+            //If no legal moves, confirm that we're in check (stalemate or checkmate)
             if (ML[ply].LegalMovesCount == 0)
             {
                 return Moves.GenerateCheckMask(Position.WhiteToMove, Position) == 0xFFFFFFFFFFFFFFFF ? 0 : -(PieceSquareTables.MateScore - ply);
             }
+            //If the half-move clock hasn't been reset, then no captures or pawn moves have occured so it's a draw by the 50-move rule
             if (Position.HalfMoveClock >= 100) return 0;
 
             Move bestMove = ML[ply].AllMoves[0];
@@ -143,6 +149,8 @@ namespace FishStock.Engine.Move_Selection
                 int score;
 
                 Position.MakeMove((byte)currentMove.From, (byte)currentMove.To, (Globals.Flags)currentMove.Flag);
+                //PVS-ZWS pruning method: if it's the first move searched, due to move ordering, it's likely to exceed alpha
+                //If zeroWindow, then we're searching a 1 wide "window" of moves as these moves close to alpha are most likely to exceed alpha
                 if (i == 0 || zeroWindow)
                 {
                     score = -AlphaBeta(-beta, -alpha, depthleft - 1, ply + 1, zeroWindow);
@@ -150,19 +158,20 @@ namespace FishStock.Engine.Move_Selection
                 else
                 {
                     score = -AlphaBeta(-alpha - 1, -alpha, depthleft - 1, ply + 1, true);
-                    if (score > alpha && score < beta && !StopSearch)
-                        score = -AlphaBeta(-beta, -alpha, depthleft - 1, ply + 1, false);
+                    //Don't know what this does, Claude explain
+                    if (score > alpha && score < beta && !StopSearch) score = -AlphaBeta(-beta, -alpha, depthleft - 1, ply + 1, false);
                 }
                 Position.UnmakeMove();
                 if (StopSearch) return bestValue;
-
+                //If the current move's score is greater than our previous best score, update all highest values
                 if (score > bestValue)
                 {
                     bestValue = score;
                     if (score > alpha) alpha = score;
                     bestMove = currentMove;
                 }
-
+                //If current move causes a beta-cutoff (this move is worse than the best minimising move,
+                //order the move into Killer -> History and give all other history-heuristic moves a negative bonus
                 if (score >= beta)
                 {
                     KillerOrdering(ply, currentMove);
@@ -182,7 +191,7 @@ namespace FishStock.Engine.Move_Selection
                     break;
                 }
             }
-
+            //Set bounds for transposition tables moves when we probe and store the move
             byte bound = 0;
             if (bestValue >= beta) bound = (byte)'L';
             else if (bestValue <= originalAlpha) bound = (byte)'U';
@@ -332,6 +341,9 @@ namespace FishStock.Engine.Move_Selection
             }
             return totalNodes;
         }
+        //Quiesce is used to avoid the horizon effect, it searches all moves
+        //at the current depth until there are no captures left
+        //This avoids move chains ending one move before a potential losing capture
         int Quiesce(int alpha, int beta, int ply)
         {
             if (StopSearch) return 0;
@@ -377,6 +389,7 @@ namespace FishStock.Engine.Move_Selection
             int index = (int)(key % (ulong)TranspositionTable.Length);
             TranspositionInfo entry = TranspositionTable[index];
             if (entry.Key != key) return null;
+            //For mate scores, since they are based off of ply, adjust accordingly.
             if (entry.Score >= PieceSquareTables.MateScore - 128) entry.Score -= ply;
             else if (entry.Score <= -(PieceSquareTables.MateScore - 128)) entry.Score += ply;
             return entry;
@@ -422,7 +435,8 @@ namespace FishStock.Engine.Move_Selection
         {
             int clampedBonus = Math.Clamp(bonus, -MaxHistory, MaxHistory);
             int side = whiteToMove ? 1 : 0;
-            History[(side * 64 + from) * 64 + to] += clampedBonus - History[(side * 64 + from) * 64 + to] * Math.Abs(clampedBonus) / MaxHistory;
+            int index = (side * 64 + from) * 64 + to;
+            History[index] += clampedBonus - History[index] * Math.Abs(clampedBonus) / MaxHistory;
         }
     }
 }
