@@ -647,7 +647,7 @@ namespace FishStock.wwwroot.Controllers
                         var pos = Load(fen);
                         var search = new MoveSelection { Position = pos };
                         int rootScore = search.RootMove(d).Item1;
-                        int fullWindow = search.AlphaBeta(-1000000, 1000000, d, 0);
+                        int fullWindow = search.AlphaBeta(-1000000, 1000000, d, 0, false);
                         if (rootScore != plain) problems.Add($"depth {d}: RootMove {rootScore}, plain negamax {plain}");
                         if (fullWindow != plain) problems.Add($"depth {d}: AlphaBeta {fullWindow}, plain negamax {plain}");
                         problems.AddRange(Differences(pos, Load(fen)).Select(x => $"depth {d} after search: " + x));

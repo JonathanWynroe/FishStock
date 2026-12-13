@@ -158,7 +158,8 @@ namespace FishStock.Engine.Move_Selection
                 else
                 {
                     score = -AlphaBeta(-alpha - 1, -alpha, depthleft - 1, ply + 1, true);
-                    //Don't know what this does, Claude explain
+                    //If beats alpha & not beta, the narrow search only proved it scores at least alpha + 1,
+                    //not what it scores. So search again with the full window to get its true score, which lets alpha rise correctly.
                     if (score > alpha && score < beta && !StopSearch) score = -AlphaBeta(-beta, -alpha, depthleft - 1, ply + 1, false);
                 }
                 Position.UnmakeMove();
