@@ -157,7 +157,7 @@ while (true)
                     case "Threads": break;
                     case "Hash":
                         hash = int.Parse(parts[4]);
-                        moveSelector.TranspositionTable = new TranspositionInfo[long.Parse(parts[4]) * 65536]; 
+                        moveSelector.TranspositionTable = new TranspositionInfo[long.Parse(parts[4]) * 65536];
                         break;
                 }
             }

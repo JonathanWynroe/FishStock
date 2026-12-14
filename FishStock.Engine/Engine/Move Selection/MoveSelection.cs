@@ -93,6 +93,8 @@ namespace FishStock.Engine.Move_Selection
             if (depthleft == 0) return Quiesce(alpha, beta, ply); //Eval.Evaluate(Position);
 
             Moves.CreateNewMoveList(Position.WhiteToMove, Position, ML[ply]);
+
+            //-----------------------------------------Move Ordering------------------------------------------
             MVVLVAScoring(ML[ply]);
             //Begin ordering values, transposition table values first
             //as they most likely have been searched with higher accuracy and more depth
@@ -131,6 +133,7 @@ namespace FishStock.Engine.Move_Selection
                     ML[ply].MVVLVA_MoveScores[i] += History[index];
                 }
             }
+            //-----------------------------------------Move Ordering------------------------------------------
 
             //If no legal moves, confirm that we're in check (stalemate or checkmate)
             if (ML[ply].LegalMovesCount == 0)
@@ -198,25 +201,74 @@ namespace FishStock.Engine.Move_Selection
             else if (bestValue <= originalAlpha) bound = (byte)'U';
             else bound = (byte)'E';
 
-            Store(Position.Key, bestValue, (byte)depthleft, bound, bestMove, ply);
+            Store(Position.Key, bestValue, (byte)depthleft, bound, bound == 'U' ? new Move() : bestMove, ply);
 
             return bestValue;
         }
-
-
-        public (int, Move?) RootMove(int depth)
+        public (int, Move?) RootMove(int depth, int alpha, int beta, Move? currentBestMove, int currentBestMoveScore)
         {
             Moves.CreateNewMoveList(Position.WhiteToMove, Position, ML[0]);
             MoveList rootMoves = ML[0];
+            int originalAlpha = alpha;
+            TranspositionInfo? probedMove = null;
+
+            //-----------------------------------------Move Ordering------------------------------------------
             MVVLVAScoring(rootMoves);
 
+            //See if we have evaluated this position in a previous search, if so, then how well?
+            probedMove = Probe(Position.Key, 0);
+            if (probedMove.HasValue)
+            {
+                for (int i = 0; i < ML[0].LegalMovesCount; i++)
+                {
+                    Move currentMove = ML[0].AllMoves[i];
+                    if (currentMove.From == probedMove.Value.Move.From && currentMove.To == probedMove.Value.Move.To && currentMove.Flag == probedMove.Value.Move.Flag)
+                    {
+                        ML[0].MVVLVA_MoveScores[i] = 1000000;
+                        break;
+                    }
+                }
+            }
+            //Then 'killer moves', silent moves that caused a beta-cutoff so may be better than other silent moves
+            for (int i = 0; i < ML[0].LegalMovesCount; i++)
+            {
+                Move currentMove = ML[0].AllMoves[i];
+                if (!currentMove.IsCapture && !currentMove.IsPromotion)
+                {
+                    if (KillerCheck(0, currentMove) != null && ML[0].MVVLVA_MoveScores[i] == 0)
+                    {
+                        ML[0].MVVLVA_MoveScores[i] = 20000;
+                    }
+                }
+            }
+            //Then history heuristic, order quiet moves based on if they were a cutoff
+            for (int i = 0; i < ML[0].LegalMovesCount; i++)
+            {
+                Move currentMove = ML[0].AllMoves[i];
+                int side = Position.WhiteToMove ? 1 : 0;
+                int index = (side * 64 + currentMove.From) * 64 + currentMove.To;
+                if (!currentMove.IsCapture && !currentMove.IsPromotion && ML[0].MVVLVA_MoveScores[i] == 0)
+                {
+                    ML[0].MVVLVA_MoveScores[i] += History[index];
+                }
+            }
+            //-----------------------------------------Move Ordering------------------------------------------
             if (rootMoves.LegalMovesCount == 0)
             {
                 return Moves.GenerateCheckMask(Position.WhiteToMove, Position) == 0xFFFFFFFFFFFFFFFF ? (0, null) : (-PieceSquareTables.MateScore, null);
             }
-
-            int alpha = -1000000;
-            int beta = 1000000;
+            if (currentBestMove.HasValue)
+            {
+                for (int i = 0; i < ML[0].LegalMovesCount; i++)
+                {
+                    Move m = ML[0].AllMoves[i];
+                    if (m.From == currentBestMove.Value.From && m.To == currentBestMove.Value.To && m.Flag == currentBestMove.Value.Flag)
+                    {
+                        ML[0].MVVLVA_MoveScores[i] = currentBestMoveScore;
+                        break;
+                    }
+                }
+            }
             int bestValue = -1000000;
             Move bestMove = rootMoves.AllMoves[0];
 
@@ -258,6 +310,58 @@ namespace FishStock.Engine.Move_Selection
                 if (score >= beta) return (bestValue, bestMove);   //  fail soft beta-cutoff, exiting the loop here is also fine
             }
             return (bestValue, bestMove);
+        }
+        public (int, Move?) IterativeDeepening(int maxDepth, int timeLimit)
+        {
+            Array.Clear(KillerMoves.AllMoves);
+            Timer = Stopwatch.StartNew();
+            TimeLimitMS = timeLimit;
+            Nodes = 0;
+            StopSearch = false;
+            int alpha, beta, delta = 162, lowDelta = delta, highDelta = delta;
+            (int score, Move? bestMove) depthResult = (0, null);
+            for (int depth = 1; depth <= maxDepth; depth++)
+            {
+                if (depth > 1 && timeLimit > 0 && Timer.ElapsedMilliseconds > timeLimit) return depthResult;
+                else
+                {
+                    if (depth <= 3 || depthResult.score > 99000 || depthResult.score < -99000)
+                    {
+                        alpha = -1000000;
+                        beta = 1000000;
+                        lowDelta = delta;
+                        highDelta = delta;
+                    }
+                    else
+                    {
+                        alpha = depthResult.score - delta;
+                        beta = depthResult.score + delta;
+                        lowDelta = delta;
+                        highDelta = delta;
+                    }
+                    while (true)
+                    {
+                        (int score, Move? bestMove) newResult = RootMove(depth, alpha, beta, depthResult.bestMove, 1000000);
+                        if (StopSearch) return depthResult;
+                        if (newResult.score <= alpha)
+                        {
+                            lowDelta *= 2;
+                            alpha = Math.Max(-1000000, depthResult.score - lowDelta);
+                        }
+                        else if (newResult.score >= beta)
+                        {
+                            highDelta *= 2;
+                            beta = Math.Min(1000000, depthResult.score + highDelta);
+                        }
+                        else
+                        {
+                            depthResult = newResult;
+                            break;
+                        }
+                    }
+                }
+            }
+            return depthResult;
         }
         private void MVVLVAScoring(MoveList moves)
         {
@@ -308,26 +412,6 @@ namespace FishStock.Engine.Move_Selection
                 moves.MVVLVA_MoveScores[highScoreIndex] = tempScore;
             }
         }
-        public (int, Move?) IterativeDeepening(int maxDepth, int timeLimit)
-        {
-            Array.Clear(KillerMoves.AllMoves);
-            Timer = Stopwatch.StartNew();
-            TimeLimitMS = timeLimit;
-            Nodes = 0;
-            StopSearch = false;
-            (int, Move?) depthResult = (0, null);
-            for (int depth = 1; depth <= maxDepth; depth++)
-            {
-                if (depth > 1 && timeLimit > 0 && Timer.ElapsedMilliseconds > timeLimit) return depthResult;
-                else
-                {
-                    (int, Move?) newResult = RootMove(depth);
-                    if (StopSearch) return depthResult;
-                    depthResult = newResult;
-                }
-            }
-            return depthResult;
-        }
         public long Bench(int depth)
         {
             long totalNodes = 0;
@@ -368,6 +452,11 @@ namespace FishStock.Engine.Move_Selection
             Moves.CreateNewMoveList(Position.WhiteToMove, Position, ML[ply]);
             MVVLVAScoring(ML[ply]);
 
+            if (ML[ply].LegalMovesCount == 0)
+            {
+                return Moves.GenerateCheckMask(Position.WhiteToMove, Position) == 0xFFFFFFFFFFFFFFFF ? 0 : -(PieceSquareTables.MateScore - ply);
+            }
+
             for (int i = 0; i < ML[ply].LegalMovesCount; i++)
             {
                 MVVLVAOrdering(i, ML[ply]);
@@ -401,10 +490,12 @@ namespace FishStock.Engine.Move_Selection
             TranspositionInfo? existingEntry = TranspositionTable[index];
             if (score >= PieceSquareTables.MateScore - 128) score += ply;
             else if (score <= -(PieceSquareTables.MateScore - 128)) score -= ply;
+            bool emptyMove = bestMove.From == 0 && bestMove.To == 0;
+            bool sameKey = existingEntry.HasValue && existingEntry.Value.Key == key;
+            if (!(emptyMove && sameKey)) TranspositionTable[index].Move = bestMove;
             TranspositionTable[index].Bound = boundType;
             TranspositionTable[index].Depth = remainingDepth;
             TranspositionTable[index].Key = key;
-            TranspositionTable[index].Move = bestMove;
             TranspositionTable[index].Score = score;
         }
         public void KillerOrdering(int ply, Move currentMove)
