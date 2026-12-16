@@ -1,5 +1,4 @@
-﻿
-using FishStock.Engine.Bitboards;
+﻿using FishStock.Engine.Bitboards;
 using FishStock.Engine.Board;
 using FishStock.Engine.Engine.Board;
 using FishStock.Engine.Engine.SPRT;
@@ -48,7 +47,7 @@ namespace FishStock.Engine.Move_Selection
         }
         private void UpdateMoveScore(int ply, int index, int score, bool additive)
         {
-            if(additive) ML[ply].MVVLVA_MoveScores[index] += score;
+            if (additive) ML[ply].MVVLVA_MoveScores[index] += score;
             else ML[ply].MVVLVA_MoveScores[index] = score;
         }
         private void SetStopFlag()
@@ -188,7 +187,7 @@ namespace FishStock.Engine.Move_Selection
             {
                 if (StopSearch)
                 {
-                    return (10000000, rootMove ? currentBestMove : null);
+                    return (1000000, rootMove ? currentBestMove : null);
                 }
 
                 Nodes++;
@@ -209,7 +208,7 @@ namespace FishStock.Engine.Move_Selection
             {
                 if (StopSearch)
                 {
-                    return (10000000, null);
+                    return (1000000, null);
                 }
 
                 return (Quiesce(alpha, beta, ply), null);
@@ -236,7 +235,7 @@ namespace FishStock.Engine.Move_Selection
 
                     if (foundCurrentBestMove)
                     {
-                        UpdateMoveScore(0, i, currentBestMoveScore, false);
+                        UpdateMoveScore(0, i, 2000000, false);
                         break;
                     }
                 }
@@ -279,11 +278,11 @@ namespace FishStock.Engine.Move_Selection
                 if (betterMove)
                 {
                     bestValue = score;
-                    bestMove = currentMove;
                 }
                 if (score > alpha)
                 {
                     alpha = score;
+                    bestMove = currentMove;
                 }
 
                 if (score >= beta)
@@ -459,7 +458,7 @@ namespace FishStock.Engine.Move_Selection
         //This avoids move chains ending one move before a potential losing capture
         private int Quiesce(int alpha, int beta, int ply)
         {
-            if (StopSearch) return 10000000;
+            if (StopSearch) return 1000000;
 
             Nodes++;
 
