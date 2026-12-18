@@ -6,6 +6,8 @@ using FishStock.Engine.Evaluation;
 using FishStock.Engine.Moves;
 using System.Diagnostics;
 using System.Numerics;
+using System.Reflection.Metadata.Ecma335;
+using System.Timers;
 
 namespace FishStock.Engine.Move_Selection
 {
@@ -19,8 +21,8 @@ namespace FishStock.Engine.Move_Selection
         public TranspositionInfo[] TranspositionTable { get; set; } //Indexed by [key % TranspositionTable.Length]
         public int[] History { get; set; } //Acts as a 3D array indexed by [(side {white = 1, black = 0} * 64 + from) * 64 + to]
         private Stopwatch Timer { get; set; }
-        private int TimeLimitMS { get; set; }
-        private readonly int NodeLimit = 2048;
+        private long SoftTimeLimit { get; set; }
+        private long HardTimeLimit { get; set; }
         private readonly int MaxHistory = 16384;
         private int Nodes { get; set; }
         private bool StopSearch { get; set; }
@@ -50,11 +52,22 @@ namespace FishStock.Engine.Move_Selection
             if (additive) ML[ply].MVVLVA_MoveScores[index] += score;
             else ML[ply].MVVLVA_MoveScores[index] = score;
         }
+        private bool SameMove(Move? move1, Move? move2)
+        {
+            if (move1 == null || move2 == null)
+            {
+                return false;
+            }
+            else
+            {
+                return (move1.Value.From == move2.Value.From && move1.Value.To == move2.Value.To && move1.Value.Flag == move2.Value.Flag);
+            }
+        }
         private void SetStopFlag()
         {
             if ((Nodes & 2047) == 0)
             {
-                if ((TimeLimitMS > 0) && (Timer.ElapsedMilliseconds > TimeLimitMS)) StopSearch = true;
+                if ((HardTimeLimit > 0) && (Timer.ElapsedMilliseconds > HardTimeLimit)) StopSearch = true;
             }
         }
         private bool DrawByRepetition()
@@ -129,9 +142,7 @@ namespace FishStock.Engine.Move_Selection
             {
                 Move currentMove = ML[ply].AllMoves[i];
 
-                bool sameMove = currentMove.From == ttMove.Move.From && currentMove.To == ttMove.Move.To && currentMove.Flag == ttMove.Move.Flag;
-
-                if (sameMove)
+                if (SameMove(currentMove, ttMove.Move))
                 {
                     UpdateMoveScore(ply, i, 1_000_000, false);
                     break;
@@ -229,9 +240,7 @@ namespace FishStock.Engine.Move_Selection
                 {
                     Move m = ML[0].AllMoves[i];
 
-                    bool foundCurrentBestMove = m.From == currentBestMove.Value.From && m.To == currentBestMove.Value.To && m.Flag == currentBestMove.Value.Flag;
-
-                    if (foundCurrentBestMove)
+                    if (SameMove(currentBestMove, m))
                     {
                         UpdateMoveScore(0, i, 2_000_000, false);
                         break;
@@ -328,16 +337,28 @@ namespace FishStock.Engine.Move_Selection
 
             return (bestValue, rootMove ? bestMove : null);
         }
-        public (int, Move?) IterativeDeepening(int maxDepth, int timeLimit)
+        public (int, Move?) IterativeDeepening(int maxDepth, int timeLimit, int myTime, int movesToGo, int inc)
         {
             Array.Clear(KillerMoves.AllMoves);
             Timer = Stopwatch.StartNew();
-            TimeLimitMS = timeLimit;
+            int moveOverhead = 10;
+            int safeMovesToGo = movesToGo == 0 ? 40 : movesToGo;
+            (int score, Move? bestMove) depthResult = (0, null);
             Nodes = 0;
             StopSearch = false;
             int alpha, beta, baseDelta = 50;
+            int moveStability = 0;
 
-            (int score, Move? bestMove) depthResult = (0, null);
+            //-------------------------------------------------Time Management-------------------------------------------------
+            long usableTime = Math.Max(1, timeLimit - moveOverhead);
+            long safeInc = Math.Max(0, inc);
+            long averageTime = usableTime / safeMovesToGo + safeInc;
+            long maximalTime = (long)(usableTime / Math.Pow(safeMovesToGo, 0.4)) + safeInc;
+            averageTime = Math.Clamp(averageTime, 1, Math.Max(1, usableTime - 1));
+            HardTimeLimit = Math.Clamp(maximalTime, averageTime, Math.Max(1, usableTime - 1));
+            double timeScale = 1; //UpdateTimeScaling(depthResult.bestMove, depthResult.score, moveStability, depthResult.score);
+            long optimalTime = (long)Math.Min(HardTimeLimit, averageTime * timeScale);
+            //-------------------------------------------------Time Management-------------------------------------------------
 
             for (int depth = 1; depth <= maxDepth; depth++)
             {
@@ -359,7 +380,21 @@ namespace FishStock.Engine.Move_Selection
                     while (true)
                     {
                         (int score, Move? bestMove) newResult = AlphaBeta(alpha, beta, depth, ply: 0, zeroWindow: false, depthResult.bestMove);
-                        if (StopSearch) return depthResult;
+
+                        if (StopSearch)
+                        {
+                            return depthResult;
+                        }
+
+                        if(SameMove(newResult.bestMove, depthResult.bestMove))
+                        {
+                            moveStability++;
+                        }
+                        else
+                        {
+                            moveStability = 0;
+                        }
+
                         if (newResult.score <= alpha)
                         {
                             lowDelta *= 2;
@@ -379,6 +414,30 @@ namespace FishStock.Engine.Move_Selection
                 }
             }
             return depthResult;
+        }
+        private double UpdateTimeScaling(Move bestMove, int score, int legalMovesCount, int moveStability, int previousScore)
+        {
+            double scale = 1.0;
+            double[] moveStabilityScale = { 2.50, 1.20, 0.90, 0.80, 0.75 };
+            if (legalMovesCount == 1) 
+            {
+                scale *= 0.2;
+            }
+
+            if(moveStability >= 4)
+            {
+                scale *= moveStabilityScale[4];
+            }
+            else
+            {
+                scale *= moveStabilityScale[moveStability];
+            }
+            bool mateScore = previousScore > 99000 && previousScore < -99000;
+            if (previousScore != 0 && !mateScore)
+            {
+                scale *= Math.Pow(2.0, Math.Clamp(-(score - previousScore), -300, 300) / (double)300);
+            }
+            return scale;
         }
         private void MVVLVAScoring(MoveList moves)
         {
@@ -447,7 +506,7 @@ namespace FishStock.Engine.Move_Selection
                 Array.Clear(History);
                 Array.Clear(TranspositionTable);
                 Position.FENLoader(pos);
-                IterativeDeepening(depth, 100_000_000);
+                IterativeDeepening(depth, 100_000_000, 100_000_000, 0, 0);
                 totalNodes += Nodes;
             }
             return totalNodes;

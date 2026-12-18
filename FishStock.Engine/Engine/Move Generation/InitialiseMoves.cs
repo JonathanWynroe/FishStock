@@ -3,6 +3,7 @@ namespace FishStock.Engine.Move_Generation
 {
     public static class InitialiseMoves
     {
+#pragma warning disable CS8618 // Non-nullable field must contain a non-null value when exiting constructor. Consider adding the 'required' modifier or declaring as nullable.
         private static MagicEntry[] _rook;
         private static MagicEntry[] _bishop;
         private static UInt64[] _knight;
@@ -11,6 +12,7 @@ namespace FishStock.Engine.Move_Generation
         private static UInt64[] _blackPawn;
         private static UInt64[] _between;
         private static ulong[] _lines;
+#pragma warning disable CS8618 // Non-nullable field must contain a non-null value when exiting constructor. Consider adding the 'required' modifier or declaring as nullable.
         private static bool _initialised;
 
         public static void Initialise()
