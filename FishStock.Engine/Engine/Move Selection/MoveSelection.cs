@@ -183,7 +183,7 @@ namespace FishStock.Engine.Move_Selection
             {
                 if (StopSearch)
                 {
-                    return (1_000_000, rootMove ? currentBestMove : null);
+                    return (0, rootMove ? currentBestMove : null);
                 }
 
                 Nodes++;
@@ -423,7 +423,7 @@ namespace FishStock.Engine.Move_Selection
         //This avoids move chains ending one move before a potential losing capture
         private int Quiesce(int alpha, int beta, int ply)
         {
-            if (StopSearch) return 1_000_000;
+            if (StopSearch) return 0;
 
             Nodes++;
 
