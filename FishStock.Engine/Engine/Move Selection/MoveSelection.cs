@@ -5,8 +5,6 @@ using FishStock.Engine.Engine.SPRT;
 using FishStock.Engine.Evaluation;
 using FishStock.Engine.Moves;
 using System.Diagnostics;
-using System.Numerics;
-
 namespace FishStock.Engine.Move_Selection
 {
     public class MoveSelection
@@ -20,7 +18,6 @@ namespace FishStock.Engine.Move_Selection
         public int[] History { get; set; } //Acts as a 3D array indexed by [(side {white = 1, black = 0} * 64 + from) * 64 + to]
         private Stopwatch Timer { get; set; }
         private int TimeLimitMS { get; set; }
-        private readonly int NodeLimit = 2048;
         private readonly int MaxHistory = 16384;
         private int Nodes { get; set; }
         private bool StopSearch { get; set; }
