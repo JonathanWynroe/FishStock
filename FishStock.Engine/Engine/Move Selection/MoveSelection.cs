@@ -126,15 +126,33 @@ namespace FishStock.Engine.Move_Selection
 
             return entry;
         }
-        private void ScoreAndOrder(TranspositionInfo? ttMove, int ply)
+        private void ScoreAndOrder(TranspositionInfo? ttMove, int ply, Move? move, bool rootMove)
         {
             MVVLVAScoring(ML[ply]);
+
+            OrderPreviousMove(rootMove, move);
 
             if (ttMove.HasValue) OrderTTMoves((TranspositionInfo)ttMove, ply);
 
             OrderKillerMoves(ply);
 
             OrderButterflyHistory(ply);
+        }
+        private void OrderPreviousMove(bool rootMove, Move? currentBestMove)
+        {
+            if (rootMove && currentBestMove.HasValue)
+            {
+                for (int i = 0; i < ML[0].LegalMovesCount; i++)
+                {
+                    Move m = ML[0].AllMoves[i];
+
+                    if (SameMove(currentBestMove, m))
+                    {
+                        UpdateMoveScore(0, i, 2_000_000, false);
+                        break;
+                    }
+                }
+            }
         }
         private void OrderTTMoves(TranspositionInfo ttMove, int ply)
         {
@@ -183,17 +201,40 @@ namespace FishStock.Engine.Move_Selection
                 }
             }
         }
+        private void BetaCutoff(int ply, Move currentMove, int depthLeft, int i)
+        {
+            KillerOrdering(ply, currentMove);
+
+            bool quietMove = !currentMove.IsCapture && !currentMove.IsPromotion;
+            if (quietMove)
+            {
+                int bonus = 300 * depthLeft - 250;
+
+                UpdateHistory(Position.WhiteToMove, currentMove.From, currentMove.To, bonus);
+
+                for (int j = 0; j < i; j++)
+                {
+                    Move earlier = ML[ply].AllMoves[j];
+
+                    quietMove = !earlier.IsCapture && !earlier.IsPromotion;
+                    if (quietMove)
+                    {
+                        UpdateHistory(Position.WhiteToMove, earlier.From, earlier.To, -bonus);
+                    }
+                }
+            }
+        }
         private int StaleOrCheckMate(int ply)
         {
             return Moves.GenerateCheckMask(Position.WhiteToMove, Position) == 0xFFFFFFFFFFFFFFFF ? 0 : -(PieceSquareTables.MateScore - ply);
         }
-        private (int Score, Move? BestMove) AlphaBeta(int alpha, int beta, int depthleft, int ply, bool zeroWindow, Move? currentBestMove = null)
+        private (int Score, Move? BestMove) AlphaBeta(int alpha, int beta, int depthLeft, int ply, bool zeroWindow, Move? currentBestMove = null)
         {
             bool rootMove = ply == 0;
             bool alphaRaised = false;
             TranspositionInfo? ttMove = null;
 
-            if (depthleft > 0)
+            if (depthLeft > 0)
             {
                 if (StopSearch)
                 {
@@ -203,14 +244,9 @@ namespace FishStock.Engine.Move_Selection
                 Nodes++;
                 SetStopFlag();
 
-                if (!rootMove && (DrawByRepetition() || Position.HalfMoveClock >= 100))
-                {
-                    return (0, null);
-                }
-
                 if (!rootMove)
                 {
-                    ttMove = FindTTMove(depthleft, ref alpha, ref beta, ply, out bool ttCutoff, out int ttScore);
+                    ttMove = FindTTMove(depthLeft, ref alpha, ref beta, ply, out bool ttCutoff, out int ttScore);
                     if (ttCutoff) return (ttScore, null);
                 }
             }
@@ -232,21 +268,13 @@ namespace FishStock.Engine.Move_Selection
                 return (StaleOrCheckMate(ply), null);
             }
 
-            ScoreAndOrder(ttMove, ply);
-
-            if (rootMove && currentBestMove.HasValue)
+            bool draw = DrawByRepetition() || Position.HalfMoveClock >= 100;
+            if (!rootMove && draw)
             {
-                for (int i = 0; i < ML[0].LegalMovesCount; i++)
-                {
-                    Move m = ML[0].AllMoves[i];
-
-                    if (SameMove(currentBestMove, m))
-                    {
-                        UpdateMoveScore(0, i, 2_000_000, false);
-                        break;
-                    }
-                }
+                return (0, null);
             }
+
+            ScoreAndOrder(ttMove, ply, currentBestMove, rootMove);
 
             int bestValue = -1000000;
             Move? bestMove = currentBestMove ?? ML[ply].AllMoves[0];
@@ -261,16 +289,16 @@ namespace FishStock.Engine.Move_Selection
 
                 if (i == 0 || zeroWindow)
                 {
-                    score = -AlphaBeta(-beta, -alpha, depthleft - 1, ply + 1, zeroWindow).Score;
+                    score = -AlphaBeta(-beta, -alpha, depthLeft - 1, ply + 1, zeroWindow).Score;
                 }
                 else
                 {
-                    score = -AlphaBeta(-alpha - 1, -alpha, depthleft - 1, ply + 1, true).Score;
+                    score = -AlphaBeta(-alpha - 1, -alpha, depthLeft - 1, ply + 1, true).Score;
 
                     bool reSearch = score > alpha && score < beta && !StopSearch;
                     if (reSearch)
                     {
-                        score = -AlphaBeta(-beta, -alpha, depthleft - 1, ply + 1, false).Score;
+                        score = -AlphaBeta(-beta, -alpha, depthLeft - 1, ply + 1, false).Score;
                     }
                 }
 
@@ -295,26 +323,7 @@ namespace FishStock.Engine.Move_Selection
 
                 if (score >= beta)
                 {
-                    KillerOrdering(ply, currentMove);
-
-                    bool quietMove = !currentMove.IsCapture && !currentMove.IsPromotion;
-                    if (quietMove)
-                    {
-                        int bonus = 300 * depthleft - 250;
-
-                        UpdateHistory(Position.WhiteToMove, currentMove.From, currentMove.To, bonus);
-
-                        for (int j = 0; j < i; j++)
-                        {
-                            Move earlier = ML[ply].AllMoves[j];
-
-                            quietMove = !earlier.IsCapture && !earlier.IsPromotion;
-                            if (quietMove)
-                            {
-                                UpdateHistory(Position.WhiteToMove, earlier.From, earlier.To, -bonus);
-                            }
-                        }
-                    }
+                    BetaCutoff(ply, currentMove, depthLeft, i);
                     break;
                 }
             }
@@ -333,7 +342,7 @@ namespace FishStock.Engine.Move_Selection
                 bound = (byte)'U';
             }
 
-            Store(Position.Key, bestValue, (byte)depthleft, bound, bound == (byte)'U' ? new Move() : (bestMove ?? new Move()), ply);
+            Store(Position.Key, bestValue, (byte)depthLeft, bound, bound == (byte)'U' ? new Move() : (bestMove ?? new Move()), ply);
 
             return (bestValue, rootMove ? bestMove : null);
         }
