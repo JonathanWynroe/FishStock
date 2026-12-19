@@ -368,19 +368,26 @@ namespace FishStock.Engine.Move_Selection
                         alpha = depthResult.score - baseDelta;
                         beta = depthResult.score + baseDelta;
                     }
+                    Move? searchMove = depthResult.bestMove;
                     while (true)
                     {
-                        (int score, Move? bestMove) newResult = AlphaBeta(alpha, beta, depth, ply: 0, zeroWindow: false, depthResult.bestMove);
-                        if (StopSearch) return depthResult;
+                        (int score, Move? bestMove) newResult = AlphaBeta(alpha, beta, depth, ply: 0, zeroWindow: false, searchMove);
+                        if (StopSearch)
+                        {
+                            if (depthResult.bestMove == null && ML[0].LegalMovesCount > 0)
+                                return (depthResult.score, ML[0].AllMoves[0]);
+                            return depthResult;
+                        }
                         if (newResult.score <= alpha)
                         {
                             lowDelta *= 2;
-                            alpha = Math.Max(-1_000_000, newResult.score - lowDelta);
+                            alpha = Math.Max(-1_000_000, depthResult.score - lowDelta);
                         }
                         else if (newResult.score >= beta)
                         {
                             highDelta *= 2;
-                            beta = Math.Min(1_000_000, newResult.score + highDelta);
+                            beta = Math.Min(1_000_000, depthResult.score + highDelta);
+                            if (newResult.bestMove.HasValue) searchMove = newResult.bestMove;
                         }
                         else
                         {
