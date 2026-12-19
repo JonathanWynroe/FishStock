@@ -178,6 +178,11 @@ namespace FishStock.Engine.Move_Selection
         }
         private (int Score, Move? BestMove) AlphaBeta(int alpha, int beta, int depthleft, int ply, bool zeroWindow, Move? currentBestMove = null)
         {
+            if (ply >= ML.Length - 1)
+            {
+                return (Eval.Evaluate(Position), null);
+            }
+
             bool rootMove = ply == 0;
             int originalAlpha = alpha;
             TranspositionInfo? ttMove = null;
@@ -464,9 +469,15 @@ namespace FishStock.Engine.Move_Selection
         //This avoids move chains ending one move before a potential losing capture
         private int Quiesce(int alpha, int beta, int ply)
         {
+
             if (StopSearch)
             {
                 return 1_000_000;
+            }
+
+            if (ply >= ML.Length - 1)
+            {
+                return (Eval.Evaluate(Position));
             }
 
             Nodes++;
@@ -474,13 +485,6 @@ namespace FishStock.Engine.Move_Selection
             SetStopFlag();
 
             bool inCheck = Moves.GenerateCheckMask(Position.WhiteToMove, Position) != 0xFFFFFFFFFFFFFFFF;
-
-            Moves.CreateNewMoveList(Position.WhiteToMove, Position, ML[ply]);
-
-            if (ML[ply].LegalMovesCount == 0)
-            {
-                return StaleOrCheckMate(ply);
-            }
 
             int bestValue;
             if (inCheck)
@@ -497,6 +501,13 @@ namespace FishStock.Engine.Move_Selection
 
                 if (bestValue > alpha)
                     alpha = bestValue;
+            }
+
+            Moves.CreateNewMoveList(Position.WhiteToMove, Position, ML[ply]);
+
+            if (ML[ply].LegalMovesCount == 0)
+            {
+                return inCheck ? -(PieceSquareTables.MateScore - ply) : 0;
             }
 
             MVVLVAScoring(ML[ply]);
