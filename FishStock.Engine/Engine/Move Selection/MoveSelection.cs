@@ -370,12 +370,12 @@ namespace FishStock.Engine.Move_Selection
                         if (newResult.score <= alpha)
                         {
                             lowDelta *= 2;
-                            alpha = Math.Max(-1_000_000, depthResult.score - lowDelta);
+                            alpha = Math.Max(-1_000_000, newResult.score - lowDelta);
                         }
                         else if (newResult.score >= beta)
                         {
                             highDelta *= 2;
-                            beta = Math.Min(1_000_000, depthResult.score + highDelta);
+                            beta = Math.Min(1_000_000, newResult.score + highDelta);
                         }
                         else
                         {
