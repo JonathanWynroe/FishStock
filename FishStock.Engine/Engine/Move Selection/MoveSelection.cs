@@ -423,31 +423,47 @@ namespace FishStock.Engine.Move_Selection
         //This avoids move chains ending one move before a potential losing capture
         private int Quiesce(int alpha, int beta, int ply)
         {
-            if (StopSearch) return 0;
+            if (StopSearch) return 1_000_000;
 
             Nodes++;
-
             SetStopFlag();
 
-            int staticEval = Eval.Evaluate(Position);
-
-            // Stand Pat
-            int bestValue = staticEval;
-            if (bestValue >= beta)
-                return bestValue;
-            if (bestValue > alpha)
-                alpha = bestValue;
+            bool inCheck = Moves.GenerateCheckMask(Position.WhiteToMove, Position) != 0xFFFFFFFFFFFFFFFF;
 
             Moves.CreateNewMoveList(Position.WhiteToMove, Position, ML[ply]);
-            MVVLVAScoring(ML[ply]);
 
-            if (ML[ply].LegalMovesCount == 0) return StaleOrCheckMate(ply);
+            // When in check, no legal moves means checkmate (your move generator produces legal moves only).
+            if (inCheck && ML[ply].LegalMovesCount == 0)
+            {
+                return -(PieceSquareTables.MateScore - ply);
+            }
+
+            int bestValue;
+            if (inCheck)
+            {
+                // Stand pat is illegal while in check; search all evasions.
+                bestValue = -(PieceSquareTables.MateScore - ply);
+            }
+            else
+            {
+                int staticEval = Eval.Evaluate(Position);
+                bestValue = staticEval;
+
+                if (bestValue >= beta)
+                    return bestValue;
+
+                if (bestValue > alpha)
+                    alpha = bestValue;
+            }
+
+            MVVLVAScoring(ML[ply]);
 
             for (int i = 0; i < ML[ply].LegalMovesCount; i++)
             {
                 MVVLVAOrdering(i, ML[ply]);
 
-                if (ML[ply].MVVLVA_MoveScores[i] == 0) break;
+                // Skip non-tactical moves only when NOT in check (evasions must all be searched).
+                if (!inCheck && ML[ply].MVVLVA_MoveScores[i] == 0) break;
 
                 Move currentMove = ML[ply].AllMoves[i];
 
@@ -455,11 +471,13 @@ namespace FishStock.Engine.Move_Selection
                 int score = -Quiesce(-beta, -alpha, ply + 1);
                 Position.UnmakeMove();
 
+                if (StopSearch) return bestValue;
+
                 if (score >= beta) return score;
                 if (score > bestValue) bestValue = score;
                 if (score > alpha) alpha = score;
-
             }
+
             return bestValue;
         }
         private TranspositionInfo? Probe(ulong key, int ply)
