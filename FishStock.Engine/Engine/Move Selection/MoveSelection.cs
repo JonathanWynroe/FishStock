@@ -205,17 +205,16 @@ namespace FishStock.Engine.Move_Selection
                 return (Quiesce(alpha, beta, ply), null);
             }
 
-            Moves.CreateNewMoveList(Position.WhiteToMove, Position, ML[ply]);
-
-            bool noLegalMoves = ML[ply].LegalMovesCount == 0;
-            if (noLegalMoves)
-            {
-                return (StaleOrCheckMate(ply), null);
-            }
-
-            if (!rootMove && (DrawByRepetition() || Position.HalfMoveClock >= 100))
+            if (!rootMove && (Position.HalfMoveClock >= 100 || DrawByRepetition()))
             {
                 return (0, null);
+            }
+            
+            Moves.CreateNewMoveList(Position.WhiteToMove, Position, ML[ply]);
+
+            if (ML[ply].LegalMovesCount == 0)
+            {
+                return (StaleOrCheckMate(ply), null);
             }
 
             ScoreAndOrder(ttMove, ply);
@@ -320,7 +319,10 @@ namespace FishStock.Engine.Move_Selection
                 bound = (byte)'U';
             }
 
-            Store(Position.Key, bestValue, (byte)depthleft, bound, bound == (byte)'U' ? new Move() : (bestMove ?? new Move()), ply);
+            if (!rootMove)
+            {
+                Store(Position.Key, bestValue, (byte)depthleft, bound, bound == (byte)'U' ? new Move() : (bestMove ?? new Move()), ply);
+            }
 
             return (bestValue, rootMove ? bestMove : null);
         }
