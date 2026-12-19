@@ -430,22 +430,27 @@ namespace FishStock.Engine.Move_Selection
         //This avoids move chains ending one move before a potential losing capture
         private int Quiesce(int alpha, int beta, int ply)
         {
-            if (StopSearch) return 1_000_000;
+            if (StopSearch)
+            {
+                return 1_000_000;
+            }
 
             Nodes++;
+
             SetStopFlag();
 
             bool inCheck = Moves.GenerateCheckMask(Position.WhiteToMove, Position) != 0xFFFFFFFFFFFFFFFF;
 
             Moves.CreateNewMoveList(Position.WhiteToMove, Position, ML[ply]);
 
-            // When in check, no legal moves means checkmate (your move generator produces legal moves only).
-            if (ML[ply].LegalMovesCount == 0) return StaleOrCheckMate(ply);
+            if (ML[ply].LegalMovesCount == 0)
+            {
+                return StaleOrCheckMate(ply);
+            }
 
             int bestValue;
             if (inCheck)
             {
-                // Stand pat is illegal while in check; search all evasions.
                 bestValue = -(PieceSquareTables.MateScore - ply);
             }
             else
@@ -462,20 +467,36 @@ namespace FishStock.Engine.Move_Selection
 
             MVVLVAScoring(ML[ply]);
 
+            int evasionsFound = 0;
+            bool skipQuiets = false;
+
             for (int i = 0; i < ML[ply].LegalMovesCount; i++)
             {
                 MVVLVAOrdering(i, ML[ply]);
 
-                // Skip non-tactical moves only when NOT in check (evasions must all be searched).
-                if (!inCheck && ML[ply].MVVLVA_MoveScores[i] == 0) break;
-
                 Move currentMove = ML[ply].AllMoves[i];
+                bool isTactical = currentMove.IsCapture || currentMove.IsPromotion;
+
+                if (!inCheck)
+                {
+                    if (!isTactical) break;
+                }
+                else if (skipQuiets && !isTactical)
+                {
+                    continue;
+                }
 
                 Position.MakeMove((byte)currentMove.From, (byte)currentMove.To, (Globals.Flags)currentMove.Flag);
                 int score = -Quiesce(-beta, -alpha, ply + 1);
                 Position.UnmakeMove();
 
                 if (StopSearch) return bestValue;
+
+                if (inCheck && score > bestValue)
+                {
+                    evasionsFound++;
+                    if (evasionsFound >= 2) skipQuiets = true;
+                }
 
                 if (score >= beta) return score;
                 if (score > bestValue) bestValue = score;
