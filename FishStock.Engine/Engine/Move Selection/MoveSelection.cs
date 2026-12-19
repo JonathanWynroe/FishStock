@@ -179,7 +179,7 @@ namespace FishStock.Engine.Move_Selection
         private (int Score, Move? BestMove) AlphaBeta(int alpha, int beta, int depthleft, int ply, bool zeroWindow, Move? currentBestMove = null)
         {
             bool rootMove = ply == 0;
-            bool alphaRaised = false;
+            int originalAlpha = alpha;
             TranspositionInfo? ttMove = null;
 
             if (depthleft > 0)
@@ -192,7 +192,7 @@ namespace FishStock.Engine.Move_Selection
                 Nodes++;
                 SetStopFlag();
 
-                if (!rootMove && (DrawByRepetition() || Position.HalfMoveClock >= 100))
+                if (!rootMove && DrawByRepetition())
                 {
                     return (0, null);
                 }
@@ -219,6 +219,11 @@ namespace FishStock.Engine.Move_Selection
             if (noLegalMoves)
             {
                 return (StaleOrCheckMate(ply), null);
+            }
+
+            if (!rootMove && Position.HalfMoveClock >= 100)
+            {
+                return (0, null);
             }
 
             ScoreAndOrder(ttMove, ply);
@@ -281,7 +286,6 @@ namespace FishStock.Engine.Move_Selection
                 if (score > alpha)
                 {
                     alpha = score;
-                    alphaRaised = true;
                 }
 
                 if (score >= beta)
@@ -315,7 +319,7 @@ namespace FishStock.Engine.Move_Selection
             {
                 bound = (byte)'L';
             }
-            else if (alphaRaised)
+            else if (bestValue > originalAlpha)
             {
                 bound = (byte)'E';
             }
@@ -324,7 +328,10 @@ namespace FishStock.Engine.Move_Selection
                 bound = (byte)'U';
             }
 
-            Store(Position.Key, bestValue, (byte)depthleft, bound, bound == (byte)'U' ? new Move() : (bestMove ?? new Move()), ply);
+            if (!rootMove)
+            {
+                Store(Position.Key, bestValue, (byte)depthleft, bound, bound == (byte)'U' ? new Move() : (bestMove ?? new Move()), ply);
+            }
 
             return (bestValue, rootMove ? bestMove : null);
         }
