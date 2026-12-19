@@ -189,6 +189,11 @@ namespace FishStock.Engine.Move_Selection
                 Nodes++;
                 SetStopFlag();
 
+                if (!rootMove && (DrawByRepetition()))
+                {
+                    return (0, null);
+                }
+
                 if (!rootMove)
                 {
                     ttMove = FindTTMove(depthleft, ref alpha, ref beta, ply, out bool ttCutoff, out int ttScore);
@@ -204,17 +209,17 @@ namespace FishStock.Engine.Move_Selection
 
                 return (Quiesce(alpha, beta, ply), null);
             }
-
-            if (!rootMove && (Position.HalfMoveClock >= 100 || DrawByRepetition()))
-            {
-                return (0, null);
-            }
             
             Moves.CreateNewMoveList(Position.WhiteToMove, Position, ML[ply]);
 
             if (ML[ply].LegalMovesCount == 0)
             {
                 return (StaleOrCheckMate(ply), null);
+            }
+
+            if (!rootMove && (Position.HalfMoveClock >= 100))
+            {
+                return (0, null);
             }
 
             ScoreAndOrder(ttMove, ply);
@@ -435,10 +440,7 @@ namespace FishStock.Engine.Move_Selection
             Moves.CreateNewMoveList(Position.WhiteToMove, Position, ML[ply]);
 
             // When in check, no legal moves means checkmate (your move generator produces legal moves only).
-            if (inCheck && ML[ply].LegalMovesCount == 0)
-            {
-                return -(PieceSquareTables.MateScore - ply);
-            }
+            if (ML[ply].LegalMovesCount == 0) return StaleOrCheckMate(ply);
 
             int bestValue;
             if (inCheck)
